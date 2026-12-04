@@ -1,0 +1,15 @@
+{
+  "synthetic": true,
+  "classroom": "Réseaux informatiques",
+  "lecture": "VLAN et DNS",
+  "lecture_text": "Les VLAN séparent les domaines de diffusion; DNS résout les noms.",
+  "checkpoint": {
+    "concept": "VLAN",
+    "summary": "Domaines de diffusion"
+  },
+  "student_question": "Explique les VLAN",
+  "unsupported_question": "Quel travail est prévu vendredi ?",
+  "teacher_answer": "Le TP porte sur les VLAN 10 et 20.",
+  "private_note": "my private marker",
+  "pdr_outcome_fixture": "transfer_passed"
+}

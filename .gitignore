@@ -15,4 +15,7 @@ coverage/
 *.db
 uploads/
 recordings/
+.classsync-storage/
 .DS_Store
+
+.classsync-cloud/

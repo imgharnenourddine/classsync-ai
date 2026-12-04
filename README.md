@@ -2,11 +2,7 @@
 
 Copilote pédagogique en temps réel pour Google Meet — Codex AI Hackathon, ENSA Berrechid.
 
-
- ClassSync AI
-
- 
-**Statut :: spécifications initiales à implémenter, pas une application fonctionnelle.** 
+**Statut : backend Dev 1 et Dev 2 intégré. Le moteur PDR, le web et l’extension restent à développer.**
 
 ## Vision
 Le professeur enseigne normalement dans Meet ; les étudiants ouvrent la plateforme web responsive ou le panneau latéral Chrome. Une capture autorisée par session produit une transcription horodatée commune. Le RAG combine cette transcription avec les supports du professeur et les réponses validées. Chaque étudiant peut poser des questions sourcées, retrouver un passage, marquer un blocage et apprendre par découverte (PDR). Le professeur reçoit des signaux agrégés et traite les questions non résolues.
@@ -59,7 +55,7 @@ Python/FastAPI/Pydantic/SQLAlchemy/Alembic, PostgreSQL + pgvector, Next.js/TypeS
 git clone https://github.com/imgharnenourddine/classsync-ai.git
 cd classsync-ai
 ```
-Lire AGENTS.md, les contrats puis sa fiche. Branches : feature/ai-rag, feature/business-backend, feature/pdr-engine, feature/frontend-extension. Intégrer tôt par PR. Les commandes de lancement applicatives seront ajoutées lorsque les développeurs auront créé les projets exécutables.
+Lire AGENTS.md, les contrats puis sa fiche. Branches : feature/ai-rag, feature/business-backend, feature/pdr-engine, feature/frontend-extension. Intégrer tôt par PR. Suivre le [démarrage Codex Cloud](docs/CLOUD_ENVIRONMENT.md) et les fiches de passation [Dev 1](docs/handoff/dev1/README.md), [Dev 2](docs/handoff/dev2/README.md), [Dev 3](docs/handoff/dev3/README.md) et [Dev 4](docs/handoff/dev4/README.md).
 
 ## MVP et démo
 Cours fictif réseaux (VLAN, DNS, DHCP). Démontrer capture/transcription, RAG avec citations, breakpoint/checkpoint, PDR VLAN, regroupement de questions, escalade puis mémoire. Capturer le microphone du professeur avec consentement ; tester simultanément Meet. Repli explicite : audio de test ou transcription simulée, sans prétendre que c'est du live. Extension étudiante reçoit le flux, elle ne capture pas Meet. Sur mobile utiliser le site responsive.

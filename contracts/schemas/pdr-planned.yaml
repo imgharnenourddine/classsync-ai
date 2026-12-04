@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: ClassSync AI — PDR planned routes
+  version: 0.1.0
+  description: Dev 3 design contract; these routes are not yet present in the executable
+    app.
+servers:
+- url: http://localhost:8000/api/v1
+security:
+- bearerAuth: []
+paths:
+  /sessions/{id}/pdr:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - concept
+              properties:
+                concept:
+                  type: string
+                level:
+                  type: string
+                  enum:
+                  - beginner
+                  - intermediate
+                  - advanced
+                time_budget_seconds:
+                  type: integer
+                  minimum: 30
+                checkpoint_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+      responses:
+        '201':
+          description: État initial PDR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PDRState'
+  /pdr/{id}/respond:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - text
+              - expected_version
+              - client_request_id
+              properties:
+                text:
+                  type: string
+                expected_version:
+                  type: integer
+                client_request_id:
+                  type: string
+      responses:
+        '200':
+          description: Tour suivant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PDRState'
+        '409':
+          description: Version obsolète
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    PDRState:
+      type: object
+      required:
+      - id
+      - phase
+      - status
+      - version
+      - message
+      - available_actions
+      - sources
+      properties:
+        id:
+          type: string
+          format: uuid
+        phase:
+          type: string
+          enum:
+          - frame
+          - invent
+          - challenge
+          - iterate
+          - reveal
+          - transfer
+          - debrief
+        status:
+          type: string
+          enum:
+          - active
+          - completed
+          - cancelled
+        version:
+          type: integer
+        message:
+          type: string
+        available_actions:
+          type: array
+          items:
+            type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+    Citation:
+      type: object
+      required:
+      - source_id
+      - source_type
+      - excerpt
+      properties:
+        source_id:
+          type: string
+          format: uuid
+        source_type:
+          type: string
+          enum:
+          - transcript
+          - resource
+          - validated_answer
+        excerpt:
+          type: string
+        page:
+          type: integer
+          nullable: true
+        start_ms:
+          type: integer
+          nullable: true
+        end_ms:
+          type: integer
+          nullable: true

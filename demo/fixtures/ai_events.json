@@ -1,0 +1,63 @@
+{
+  "fixture": "Synthetic ClassSync AI networking demonstration",
+  "partial": {
+    "type": "transcript.partial",
+    "event_id": "10000000-0000-4000-8000-000000000001",
+    "session_id": "20000000-0000-4000-8000-000000000001",
+    "occurred_at": "2026-12-05T09:00:01Z",
+    "data": {"seq": 0, "text": "Un VLAN sépare", "start_ms": 0}
+  },
+  "final": {
+    "type": "transcript.final",
+    "event_id": "10000000-0000-4000-8000-000000000002",
+    "session_id": "20000000-0000-4000-8000-000000000001",
+    "occurred_at": "2026-12-05T09:00:03Z",
+    "data": {
+      "id": "30000000-0000-4000-8000-000000000001",
+      "session_id": "20000000-0000-4000-8000-000000000001",
+      "seq": 0, "start_ms": 0, "end_ms": 3000, "version": 1, "language": "fr",
+      "text": "Un VLAN sépare les domaines de diffusion.",
+      "created_at": "2026-12-05T09:00:03Z", "updated_at": "2026-12-05T09:00:03Z"
+    }
+  },
+  "checkpoint": {
+    "type": "checkpoint.created",
+    "event_id": "10000000-0000-4000-8000-000000000003",
+    "session_id": "20000000-0000-4000-8000-000000000001",
+    "occurred_at": "2026-12-05T09:00:09Z",
+    "data": {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "session_id": "20000000-0000-4000-8000-000000000001",
+      "concept": "VLAN", "summary": "Séparation des domaines de diffusion.",
+      "start_ms": 0, "end_ms": 9000, "status": "draft", "generated_by": "automatic",
+      "source_chunk_ids": ["40000000-0000-4000-8000-000000000001"]
+    }
+  },
+  "ask_request": {"question": "À quoi sert un VLAN ?", "client_request_id": "synthetic-vlan-1"},
+  "grounded": {
+    "question_id": "60000000-0000-4000-8000-000000000001",
+    "status": "answered", "can_escalate": false,
+    "answer": {
+      "text": "Un VLAN réduit la portée de la diffusion en séparant les domaines.",
+      "citations": [
+        {
+          "source_id": "40000000-0000-4000-8000-000000000001",
+          "source_type": "transcript", "excerpt": "Un VLAN sépare les domaines de diffusion.",
+          "page": null, "start_ms": 0, "end_ms": 3000
+        }
+      ]
+    }
+  },
+  "insufficient": {
+    "question_id": "60000000-0000-4000-8000-000000000002",
+    "status": "insufficient_sources", "can_escalate": true,
+    "answer": {"text": "Les sources disponibles ne permettent pas de répondre à cette question.", "citations": []}
+  },
+  "rewind": {
+    "source_id": "40000000-0000-4000-8000-000000000001",
+    "source_type": "transcript", "excerpt": "Un VLAN sépare les domaines de diffusion.",
+    "page": null, "start_ms": 0, "end_ms": 3000, "audio_available": false,
+    "session_id": "20000000-0000-4000-8000-000000000001", "resource_id": null, "validated_answer_id": null
+  },
+  "error": {"error": {"code": "not_found", "message": "Source is unavailable or out of date."}}
+}
