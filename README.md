@@ -45,6 +45,8 @@ demo/              # supports fictifs réseaux
 docs/              # spécifications et responsabilités
 ```
 
+
+
 ## Choix techniques proposés
 Python/FastAPI/Pydantic/SQLAlchemy/Alembic, PostgreSQL + pgvector, Next.js/TypeScript/Tailwind, Chrome MV3 side panel, REST + WebSocket, OpenAI transcription/embeddings/agents. Un seul backend modulaire ; pas de microservices pour le MVP. Vérifier avec les organisateurs l'API agentique exigée et l'accès réel avant de choisir son adaptateur. Ne pas confondre développement avec Codex et intégration agentique du produit.
 
