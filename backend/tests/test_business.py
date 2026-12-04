@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.agents.provider import Transcription
 from app.analytics.service import record_signal
-from app.core.jobs import dispatch_pending, process_index_jobs
+from app.core.jobs import dispatch_pending, pending_events, process_index_jobs
 from app.learning_memory.service import record_evidence
 from app.main import create_app
 from app.rag.models import SourceChunk
@@ -210,14 +210,40 @@ def test_networking_demo_q_and_a_escalation_learning_and_reports(demo):
 
     start(call, session_id)
     uid = UUID(session_id)
-    with client.websocket_connect(f"/ws/sessions/{session_id}/audio") as audio:
-        auth(audio, teacher[1])
-        assert start_audio(audio) == {"type": "audio.started", "offset_ms": 0}
-        for _ in range(3):
-            for _ in range(5):
-                audio.send_bytes(bytes(28800))
-        audio.send_json({"type": "audio.stop"})
-        assert audio.receive()["code"] == 1000
+    path = f"/ws/sessions/{session_id}"
+    with client.websocket_connect(path) as first, client.websocket_connect(path) as second:
+        for socket, student in ((first, s1), (second, s2)):
+            auth(socket, student[1])
+            socket.send_json({"type": "ping"})
+            assert socket.receive_json() == {"type": "pong"}
+        with client.websocket_connect(path + "/audio") as audio:
+            auth(audio, teacher[1])
+            assert start_audio(audio) == {"type": "audio.started", "offset_ms": 0}
+            for _ in range(3):
+                for _ in range(5):
+                    audio.send_bytes(bytes(28800))
+            audio.send_json({"type": "audio.stop"})
+            assert audio.receive()["code"] == 1000
+        events = []
+        for socket in (first, second):
+            delivered = [socket.receive_json() for _ in range(7)]
+            assert [item["type"] for item in delivered] == [
+                "transcript.partial",
+                "transcript.final",
+                "transcript.partial",
+                "transcript.final",
+                "transcript.partial",
+                "transcript.final",
+                "checkpoint.created",
+            ]
+            assert [
+                item["data"]["seq"] for item in delivered if item["type"] == "transcript.final"
+            ] == [0, 1, 2]
+            events.append(delivered)
+            socket.send_json({"type": "unsupported-control"})
+            assert socket.receive_json()["type"] == "error"
+            assert socket.receive()["code"] == 4400
+        assert events[0] == events[1]
     transcript = check(call("GET", f"/sessions/{session_id}/transcript", s1))
     assert transcript["total"] == 3
     assert [(item["start_ms"], item["end_ms"]) for item in transcript["items"]] == [
@@ -347,7 +373,32 @@ def test_networking_demo_q_and_a_escalation_learning_and_reports(demo):
     assert check(call("PATCH", memory_path, s1, json={"note": "Revise"}))["note"] == "Revise"
     assert check(call("POST", f"/breakpoints/{marker['id']}/resolve", s1))["status"] == "resolved"
 
-    check(call("POST", f"/sessions/{session_id}/stop"))
+    # Drain older events so the teacher observes exactly this stop sequence.
+    for _ in range(10):
+        if not pending_events(app):
+            break
+        client.portal.call(dispatch_pending, app)
+    assert not pending_events(app)
+    with client.websocket_connect(path) as instructor:
+        auth(instructor, teacher[1])
+        instructor.send_json({"type": "ping"})
+        assert instructor.receive_json() == {"type": "pong"}
+        check(call("POST", f"/sessions/{session_id}/stop"))
+        client.portal.call(dispatch_pending, app)
+        assert [instructor.receive_json()["type"] for _ in range(3)] == [
+            "checkpoint.updated",
+            "session.ended",
+            "report.ready",
+        ]
+        instructor.send_json({"type": "unsupported-control"})
+        assert instructor.receive_json()["type"] == "error"
+        assert instructor.receive()["code"] == 4400
+    history = check(call("GET", f"/sessions/{session_id}/questions", s1))
+    own_ids = {item["question_id"] for item in history["items"]}
+    assert {grounded["question_id"], unsupported["question_id"]} <= own_ids
+    outsider_history = call("GET", f"/sessions/{session_id}/questions", s3)
+    assert outsider_history.status_code == 403
+    assert check(call("GET", f"/memory/{memory['id']}", s1))["status"] == "demonstrated"
     assert check(call("GET", f"/checkpoints/{marker['checkpoint_id']}", s1))["status"] == "final"
     report_path = f"/sessions/{session_id}/report"
     report = check(call("GET", report_path))
@@ -516,3 +567,91 @@ def test_audio_writes_require_live_session_in_the_writing_transaction(demo):
         check(call("GET", f"/sessions/{session}/report"))["aggregate_json"]["transcript_segments"]
         == 0
     )
+
+
+def test_audio_rejects_noninteger_format_fields_and_oversized_frames(demo):
+    client, call, classroom, _, (teacher, _, _, _, _) = demo
+    session_id = draft(call, classroom["id"])["id"]
+    start(call, session_id)
+    path = f"/ws/sessions/{session_id}/audio"
+    with client.websocket_connect(path) as audio:
+        auth(audio, teacher[1])
+        audio.send_json(
+            {"type": "audio.start", "format": "pcm_s16le", "sample_rate": 24000, "channels": True}
+        )
+        assert audio.receive_json()["data"]["code"] == "invalid_input"
+        assert audio.receive()["code"] == 4400
+    with client.websocket_connect(path) as audio:
+        auth(audio, teacher[1])
+        assert start_audio(audio)["offset_ms"] == 0
+        audio.send_bytes(bytes(32770))
+        assert audio.receive_json()["data"]["code"] == "invalid_input"
+        assert audio.receive()["code"] == 1009
+    assert check(call("GET", f"/sessions/{session_id}/transcript"))["total"] == 0
+
+
+def test_historical_transcript_keeps_class_scope_and_exact_dhcp_ranking(demo):
+    from app.transcription.service import ingest_final_segment
+    from app.users.models import User
+
+    client, call, classroom, outside, (teacher, outside_teacher, student, _, outsider) = demo
+    history = draft(call, classroom["id"])["id"]
+    start(call, history)
+    other = draft(
+        lambda method, path, **kw: call(method, path, outside_teacher, **kw), outside["id"]
+    )["id"]
+    check(
+        call("POST", f"/sessions/{other}/start", outside_teacher, json={"consent_confirmed": True})
+    )
+    ai = client.app.state.ai
+    with client.app.state.session_factory.begin() as db:
+        for session_id, owner, segment in (
+            (history, teacher, "DHCP attribue une adresse."),
+            (other, outside_teacher, "DHCP identifiant de cours privé."),
+        ):
+            actor = db.get(User, UUID(owner[0]))
+            lecture = ai.business.lecture(db, UUID(session_id), actor, teacher=True)
+            ingest_final_segment(db, ai.retrieval, lecture, 0, 0, 3000, Transcription(segment))
+    check(call("POST", f"/sessions/{history}/stop"))
+    current = draft(call, classroom["id"])["id"]
+    start(call, current)
+    with client.app.state.session_factory.begin() as db:
+        actor = db.get(User, UUID(teacher[0]))
+        lecture = ai.business.lecture(db, UUID(current), actor, teacher=True)
+        ingest_final_segment(
+            db, ai.retrieval, lecture, 0, 0, 3000, Transcription("DNS résout les noms.")
+        )
+        found = ai.retrieval.search_context(db, UUID(classroom["id"]), UUID(current), "DHCP")
+        assert found[0].session_id == UUID(history)
+        assert all(source.session_id != UUID(other) for source in found)
+        source_id = found[0].source_id
+    assert (
+        check(call("GET", f"/sources/{source_id}", student))["excerpt"]
+        == "DHCP attribue une adresse."
+    )
+    assert call("GET", f"/sources/{source_id}", outsider).status_code == 404
+
+
+def test_checkpoint_classification_cannot_write_after_stop(demo):
+    from types import SimpleNamespace
+
+    from app.core.errors import APIError
+    from app.transcription.service import ingest_final_segment
+    from app.users.models import User
+    from app.websocket.router import update_checkpoints
+
+    client, call, classroom, _, (teacher, _, student, _, _) = demo
+    session_id = draft(call, classroom["id"])["id"]
+    start(call, session_id)
+    ai = client.app.state.ai
+    with client.app.state.session_factory.begin() as db:
+        actor = db.get(User, UUID(teacher[0]))
+        lecture = ai.business.lecture(db, UUID(session_id), actor, teacher=True)
+        for seq in range(3):
+            ingest_final_segment(
+                db, ai.retrieval, lecture, seq, seq * 3000, (seq + 1) * 3000, Transcription("VLAN.")
+            )
+    check(call("POST", f"/sessions/{session_id}/stop"))
+    with pytest.raises(APIError, match="Audio capture requires"):
+        update_checkpoints(SimpleNamespace(app=client.app), ai, lecture, teacher[1], 2)
+    assert check(call("GET", f"/sessions/{session_id}/checkpoints", student))["total"] == 0

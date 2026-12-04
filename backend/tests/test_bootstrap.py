@@ -157,6 +157,18 @@ def test_validation_does_not_echo_password(client, credentials):
     assert marker not in response.text
 
 
+def test_login_rate_limit(client, credentials):
+    for _ in range(30):
+        client.app.state.auth_throttle.check("testclient")
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": credentials["email"], "password": credentials["password"]},
+    )
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "60"
+    assert response.json()["error"]["code"] == "rate_limit"
+
+
 @pytest.mark.parametrize("authorize", [require_class_member, require_teacher])
 def test_class_guards_deny_unknown_class(authorize, client):
     with client.app.state.session_factory() as db, pytest.raises(APIError) as error:
@@ -234,6 +246,12 @@ def test_migration_and_vector(test_url: URL):
             command.downgrade(config, "base")
         with engine.connect() as connection:
             assert not inspect(connection).has_table("users", schema=schema)
+        with engine.connect() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+        with engine.connect() as connection:
+            config.attributes["connection"] = connection
+            command.check(config)
     finally:
         engine.dispose()
         try:

@@ -559,5 +559,27 @@ def test_live_openai_adapter():
         assert len(provider.embed(["Synthetic VLAN context"])[0]) == 1536
         assert provider.concept("A VLAN separates a broadcast domain.").concept
         assert isinstance(asyncio.run(audio()).text, str)
+        source_id = str(uuid4())
+        tool_calls = []
+
+        def lookup(name, value):
+            tool_calls.append((name, value))
+            if name in {"search_context", "search_resources"} or (
+                name == "get_source" and value == source_id
+            ):
+                return [
+                    {
+                        "source_id": source_id,
+                        "source_type": "resource",
+                        "excerpt": "Un VLAN sépare les domaines de diffusion Ethernet.",
+                        "page": 1,
+                    }
+                ]
+            return []
+
+        answer = provider.ask("Que sépare un VLAN ?", lookup)
+        assert tool_calls and tool_calls[0][0] == "search_context"
+        assert answer.answer and answer.source_ids
+        assert set(answer.source_ids) == {source_id}
     finally:
         provider.client.close()

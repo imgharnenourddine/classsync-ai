@@ -253,7 +253,7 @@ async def audio(ws: WebSocket, session_id: UUID):
         claimed = True
         start = read_control(await asyncio.wait_for(receive(ws), timeout=5))
         if any(
-            start.get(key) != value
+            type(start.get(key)) is not type(value) or start[key] != value
             for key, value in {
                 "type": "audio.start",
                 "format": "pcm_s16le",
