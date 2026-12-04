@@ -1,5 +1,10 @@
 # ClassSync AI Developer 1 integration
 
+**Business integration update:** The shared factory now wires the production business
+adapter and migration `0002_business` installs the coordinated schema. See the
+[current Dev 2 integration guide](DEV2_INTEGRATION.md) for the executable setup.
+The matrix below records the original Dev 1 handoff.
+
 This branch builds on the local Dev 2 bootstrap. Dev 2's production classroom, enrollment, session, resource, answer validation and analytics models are pending upstream. The synthetic adapter and provider live in the AI tests. Production registration requires explicit business and provider implementations.
 
 ## Coverage matrix

@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     openai_embedding_model: str = "text-embedding-3-small"
     embedding_dimension: int = Field(default=1536, gt=0)
     audio_retention_enabled: bool = False
+    resource_storage_path: Path = Path(__file__).resolve().parents[3] / ".classsync-storage"
+    analytics_threshold: int = Field(default=2, ge=2)
+    analytics_min_group_size: int | None = Field(default=None, ge=2)
+
+    @property
+    def group_size(self) -> int:
+        if self.analytics_min_group_size is not None:
+            return self.analytics_min_group_size
+        return 2 if self.demo_mode else 3
 
     @field_validator("database_url", "test_database_url")
     @classmethod

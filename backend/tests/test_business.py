@@ -1,0 +1,462 @@
+import json
+import time
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+import yaml
+from ai_cases import SyntheticProvider, pdf_document, register
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.agents.provider import Transcription
+from app.analytics.service import record_signal
+from app.checkpoints.models import Checkpoint
+from app.core.jobs import dispatch_pending, process_index_jobs
+from app.learning_memory.service import record_evidence
+from app.main import create_app
+from app.rag.models import SourceChunk
+from app.transcription.service import ingest_final_segment
+from app.users.models import User
+
+ROOT = Path(__file__).resolve().parents[2]
+SEED = json.loads((ROOT / "database" / "seeds" / "networking.json").read_text())
+
+
+def check(response, status=200):
+    assert response.status_code == status, response.text
+    return response.json() if status != 204 else None
+
+
+@pytest.fixture
+def demo(settings, migrated_db, tmp_path):
+    provider = SyntheticProvider()
+    app = create_app(
+        settings.model_copy(update={"demo_mode": True, "resource_storage_path": tmp_path}),
+        provider=provider,
+        start_workers=False,
+    )
+    with TestClient(app) as client:
+        teacher, outsider_teacher, s1, s2, s3 = (
+            register(client, role)
+            for role in ("teacher", "teacher", "student", "student", "student")
+        )
+
+        def call(method, path, actor=teacher, **kwargs):
+            return client.request(
+                method, "/api/v1" + path, headers={"Authorization": f"Bearer {actor[1]}"}, **kwargs
+            )
+
+        first = check(call("POST", "/classes", json={"name": SEED["classroom"]}), 201)
+        outside = check(
+            call("POST", "/classes", outsider_teacher, json={"name": "Réseaux hors groupe"}), 201
+        )
+        for student in (s1, s2):
+            check(call("POST", "/classes/join", student, json={"join_code": first["join_code"]}))
+        check(call("POST", "/classes/join", s3, json={"join_code": outside["join_code"]}))
+        yield client, call, first, outside, (teacher, outsider_teacher, s1, s2, s3)
+
+
+def draft(call, class_id, title=SEED["lecture"]):
+    return check(call("POST", f"/classes/{class_id}/sessions", json={"title": title}), 201)
+
+
+def start(call, session_id):
+    return check(call("POST", f"/sessions/{session_id}/start", json={"consent_confirmed": True}))
+
+
+def test_classroom_enrollment_and_account_lifecycle(demo):
+    _, call, classroom, other, (teacher, foreign, student, _, stranger) = demo
+    class_id = classroom["id"]
+    student_view = check(call("GET", f"/classes/{class_id}", student))
+    assert student_view["join_code"] is None
+    assert check(call("GET", "/classes", student))["items"] == [student_view]
+    assert call("GET", f"/classes/{class_id}", stranger).status_code == 403
+    assert call("PATCH", f"/classes/{class_id}", foreign, json={"name": "No"}).status_code == 403
+    assert call("POST", "/classes", student, json={"name": "No"}).status_code == 403
+    assert (
+        call("POST", "/classes/join", student, json={"join_code": "invalid-code"}).status_code
+        == 404
+    )
+    assert classroom["join_code"] != other["join_code"]
+    changed = check(call("PATCH", f"/classes/{class_id}", json={"name": "Réseaux et protocoles"}))
+    assert changed["name"] == "Réseaux et protocoles"
+    a = check(call("POST", "/classes/join", student, json={"join_code": classroom["join_code"]}))
+    b = check(call("POST", "/classes/join", student, json={"join_code": classroom["join_code"]}))
+    assert a == b
+    assert check(call("GET", f"/classes/{class_id}/enrollments"))["total"] == 2
+    assert call("GET", f"/classes/{class_id}/enrollments", student).status_code == 403
+    assert call("DELETE", f"/classes/{class_id}/enrollments/{a['id']}", stranger).status_code == 403
+    check(call("DELETE", f"/classes/{class_id}/enrollments/{a['id']}", student), 204)
+    check(call("POST", "/classes/join", student, json={"join_code": classroom["join_code"]}))
+    check(call("DELETE", f"/classes/{class_id}/enrollments/{a['id']}"), 204)
+    assert (
+        call(
+            "POST", "/classes/join", student, json={"join_code": classroom["join_code"]}
+        ).status_code
+        == 403
+    )
+    assert call("GET", f"/classes/{class_id}", student).status_code == 403
+    assert call("PATCH", "/users/me", student, json={"role": "teacher"}).status_code == 422
+    assert (
+        check(call("PATCH", "/users/me", student, json={"display_name": "Private name"}))[
+            "display_name"
+        ]
+        == "Private name"
+    )
+    assert call("DELETE", "/users/me", teacher).status_code == 409
+    check(call("DELETE", "/users/me", student), 204)
+    assert call("GET", "/users/me", student).status_code == 401
+    check(call("DELETE", f"/classes/{class_id}"), 204)
+    assert check(call("GET", f"/classes/{class_id}"))["archived_at"]
+    assert (
+        call(
+            "POST", "/classes/join", stranger, json={"join_code": classroom["join_code"]}
+        ).status_code
+        == 404
+    )
+
+
+def test_lecture_lifecycle_and_history(demo):
+    _, call, classroom, _, (_, _, s1, _, s3) = demo
+    class_id = classroom["id"]
+    lecture = draft(call, class_id)
+    id = lecture["id"]
+    second = draft(call, class_id, "Second lecture")["id"]
+    assert lecture["status"] == "draft"
+    assert check(call("PATCH", f"/sessions/{id}", json={"title": "Updated"}))["title"] == "Updated"
+    assert call("PATCH", f"/sessions/{id}", json={"status": "live"}).status_code == 422
+    assert call("POST", f"/sessions/{id}/stop").status_code == 409
+    assert (
+        call("POST", f"/sessions/{id}/start", s1, json={"consent_confirmed": True}).status_code
+        == 403
+    )
+    assert (
+        call("POST", f"/sessions/{id}/start", json={"consent_confirmed": False}).status_code == 422
+    )
+    live = start(call, id)
+    assert live["status"] == "live" and live["consent_recorded_at"] and not live["audio_retained"]
+    assert start(call, id)["started_at"] == live["started_at"]
+    assert (
+        call("POST", f"/sessions/{second}/start", json={"consent_confirmed": True}).status_code
+        == 409
+    )
+    assert call("DELETE", f"/classes/{class_id}").status_code == 409
+    assert call("GET", f"/sessions/{id}", s3).status_code == 403
+    done = check(call("POST", f"/sessions/{id}/stop"))
+    assert done["status"] == "completed" and done["ended_at"]
+    assert check(call("POST", f"/sessions/{id}/stop"))["ended_at"] == done["ended_at"]
+    assert (
+        call("POST", f"/sessions/{id}/start", json={"consent_confirmed": True}).status_code == 409
+    )
+    check(call("DELETE", f"/sessions/{id}"), 204)
+    assert check(call("GET", f"/sessions/{id}", s1))["status"] == "completed"
+    assert check(call("GET", f"/classes/{class_id}/sessions", s1))["total"] == 2
+
+
+def test_upload_download_and_index_cleanup(demo):
+    client, call, classroom, _, (_, _, s1, _, stranger) = demo
+    endpoint = f"/classes/{classroom['id']}/resources"
+
+    def upload(filename, content, media, **kwargs):
+        return call(
+            "POST",
+            endpoint,
+            files={"file": (filename, content, media)},
+            data={"title": "VLAN"},
+            **kwargs,
+        )
+
+    assert upload("bad.pdf", b"not a PDF", "application/pdf").status_code == 422
+    assert upload("bad.txt", b"bad", "text/plain").status_code == 422
+    assert (
+        upload("large.pdf", b"%PDF-" + bytes(5 * 1024 * 1024), "application/pdf").status_code == 413
+    )
+    assert upload("test.pdf", pdf_document(), "application/pdf", actor=s1).status_code == 403
+    row = check(upload("../../lecture.pdf", pdf_document(), "application/pdf"), 201)
+    path = f"/resources/{row['id']}"
+    assert row["status"] == "pending" and row["filename"] == "lecture.pdf"
+    assert "storage_key" not in row
+    assert call("GET", path + "/download", stranger).status_code == 403
+    download = call("GET", path + "/download", s1)
+    assert download.status_code == 200 and download.content.startswith(b"%PDF")
+    assert "attachment" in download.headers["content-disposition"]
+    assert process_index_jobs(client.app)
+    assert check(call("GET", path, s1))["status"] == "ready"
+    assert check(call("PATCH", path, json={"title": "Réseaux"}))["title"] == "Réseaux"
+    with client.app.state.session_factory() as db:
+        source = db.scalar(select(SourceChunk).where(SourceChunk.resource_id == UUID(row["id"])))
+        source_id = source.id
+    assert check(call("GET", f"/sources/{source_id}", s1))["page"] == 1
+    check(call("DELETE", path), 204)
+    assert call("GET", f"/sources/{source_id}", s1).status_code == 404
+    assert call("GET", path + "/download", s1).status_code == 404
+
+
+def test_networking_demo_q_and_a_escalation_learning_and_reports(demo):
+    client, call, classroom, _, (teacher, outsider_teacher, s1, s2, s3) = demo
+    class_id = classroom["id"]
+    session_id = draft(call, class_id)["id"]
+    start(call, session_id)
+    uid = UUID(session_id)
+    app = client.app
+    with app.state.session_factory.begin() as db:
+        owner = db.get(User, UUID(teacher[0]))
+        lecture = app.state.ai.business.lecture(db, uid, owner, teacher=True)
+        transcript, _ = ingest_final_segment(
+            db,
+            app.state.ai.retrieval,
+            lecture,
+            0,
+            0,
+            3000,
+            Transcription(SEED["lecture_text"], "fr"),
+        )
+        trusted_source = db.scalar(
+            select(SourceChunk).where(SourceChunk.transcript_id == transcript.id)
+        )
+        db.add(
+            Checkpoint(
+                session_id=uid,
+                concept="VLAN",
+                summary="Domaines de diffusion",
+                start_ms=0,
+                end_ms=3000,
+                status="draft",
+                generated_by="automatic",
+                source_chunk_ids=[trusted_source.id],
+            )
+        )
+    marker_path = f"/sessions/{session_id}/breakpoints"
+    assert (
+        call(
+            "POST", marker_path, s1, json={"timestamp_ms": 999999, "reason": "not_understood"}
+        ).status_code
+        == 422
+    )
+    marker = check(
+        call(
+            "POST",
+            marker_path,
+            s1,
+            json={
+                "timestamp_ms": 0,
+                "reason": "not_understood",
+                "note": SEED["private_note"],
+            },
+        ),
+        201,
+    )
+    assert marker["checkpoint_id"]
+    assert call("GET", f"/breakpoints/{marker['id']}", s2).status_code == 404
+    assert call("GET", marker_path, teacher).json()["total"] == 0
+    assert call("GET", f"/breakpoints/{marker['id']}", teacher).status_code == 404
+
+    def ask(student, question, key):
+        return check(
+            call(
+                "POST",
+                f"/sessions/{session_id}/ask",
+                student,
+                json={
+                    "question": question,
+                    "client_request_id": key,
+                },
+            )
+        )
+
+    grounded = ask(s1, SEED["student_question"], "question-a")
+    assert grounded["status"] == "answered" and grounded["answer"]["citations"]
+    assert ask(s1, SEED["student_question"], "question-a") == grounded
+    dashboard = f"/sessions/{session_id}/analytics"
+    assert check(call("GET", dashboard))["groups"] == []
+    assert ask(s2, "Comment fonctionne un VLAN ?", "question-b")["status"] == "answered"
+    group = check(call("GET", dashboard))["groups"][0]
+    assert (
+        group["distinct_students"] == 2 and group["signal_count"] == 3 and group["examples"] == []
+    )
+    assert call("GET", dashboard, s1).status_code == 403
+    assert call("GET", dashboard, outsider_teacher).status_code == 403
+
+    unsupported = ask(s1, SEED["unsupported_question"], "private-unsourced")
+    assert unsupported["status"] == "insufficient_sources"
+    escalation_path = f"/questions/{unsupported['question_id']}/escalate"
+    assert call("POST", escalation_path, s1, json={"consent": False}).status_code == 403
+    assert call("POST", escalation_path, s2, json={"consent": True}).status_code == 404
+    escalated = check(call("POST", escalation_path, s1, json={"consent": True}))
+    detail = f"/escalations/{escalated['id']}"
+    assert check(call("POST", escalation_path, s1, json={"consent": True}))["id"] == escalated["id"]
+    assert call("GET", detail, outsider_teacher).status_code == 403
+    assert call("GET", detail, s2).status_code == 404
+    check(call("DELETE", detail, s1), 204)
+    assert call("GET", detail).status_code == 404
+    check(call("POST", escalation_path, s1, json={"consent": True}))
+    answer = {"text": SEED["teacher_answer"]}
+    assert call("POST", detail + "/answer", s1, json=answer).status_code == 404
+    responded = check(call("POST", detail + "/answer", json=answer))
+    assert responded["status"] == "resolved" and responded["index_status"] == "pending"
+    app.state.ai.provider.invalid_dimensions = True
+    assert process_index_jobs(app)
+    assert check(call("GET", detail, s1))["index_status"] == "failed"
+    app.state.ai.provider.invalid_dimensions = False
+    check(call("POST", detail + "/answer", json=answer))
+    assert process_index_jobs(app)
+    assert check(call("GET", detail, s1))["index_status"] == "ready"
+    assert any(
+        item["source_type"] == "validated_answer"
+        for item in ask(s2, "Quels VLAN seront utilisés ?", "question-tp")["answer"]["citations"]
+    )
+    assert call("DELETE", detail, s1).status_code == 409
+
+    evidence_id = uuid4()
+    with app.state.session_factory.begin() as db:
+        for student, source_id in ((s1, evidence_id), (s2, uuid4())):
+            args = dict(
+                student_id=UUID(student[0]),
+                class_id=UUID(class_id),
+                session_id=uid,
+                concept="VLAN",
+                source_type="pdr",
+                source_id=source_id,
+                outcome="transfer_passed",
+                summary="Synthetic assessment submitted by the Dev 3 interface.",
+            )
+            memory = record_evidence(db, **args)
+            previous = memory.evidence_count
+            assert record_evidence(db, **args).evidence_count == previous
+        record_signal(
+            db, UUID(class_id), uid, UUID(s1[0]), "DHCP", uuid4(), "pdr", min_group_size=2
+        )
+    assert len(check(call("GET", dashboard))["groups"]) == 1
+    memory = check(call("GET", f"/classes/{class_id}/memory", s1))["items"][0]
+    memory_path = f"/memory/{memory['id']}"
+    assert memory["status"] == "demonstrated"
+    assert call("GET", memory_path, s2).status_code == 404
+    assert call("GET", memory_path, teacher).status_code == 404
+    assert call("PATCH", memory_path, s1, json={"status": "demonstrated"}).status_code == 422
+    assert check(call("PATCH", memory_path, s1, json={"note": "Revise"}))["note"] == "Revise"
+    assert check(call("POST", f"/breakpoints/{marker['id']}/resolve", s1))["status"] == "resolved"
+
+    check(call("POST", f"/sessions/{session_id}/stop"))
+    assert check(call("GET", f"/checkpoints/{marker['checkpoint_id']}", s1))["status"] == "final"
+    report_path = f"/sessions/{session_id}/report"
+    report = check(call("GET", report_path))
+    aggregate = report["aggregate_json"]
+    assert aggregate["transcript_segments"] == aggregate["checkpoints"] == 1
+    assert aggregate["escalations"]["resolved"] == 1
+    assert aggregate["participating_students"] is None
+    assert aggregate["pdr_outcomes"] == {"transfer_passed": 2}
+    assert SEED["private_note"] not in str(aggregate) and "vendredi" not in str(aggregate)
+    assert call("GET", report_path, s1).status_code == 403
+    assert check(call("POST", report_path + "/generate"))["id"] == report["id"]
+    assert check(call("GET", f"/sessions/{session_id}/transcript", s1))["total"] == 1
+    check(call("DELETE", f"/checkpoints/{marker['checkpoint_id']}"), 204)
+    assert check(call("GET", f"/breakpoints/{marker['id']}", s1))["checkpoint_id"] is None
+    check(call("DELETE", f"/breakpoints/{marker['id']}", s1), 204)
+    assert check(call("PATCH", memory_path, s1, json={"reset": True}))["evidence_count"] == 0
+    check(call("DELETE", memory_path, s1), 204)
+    check(call("DELETE", report_path), 204)
+    assert call("GET", report_path).status_code == 404
+
+
+def test_real_permissions_and_teacher_only_events(demo):
+    client, call, classroom, _, (teacher, _, s1, s2, stranger) = demo
+    session = draft(call, classroom["id"])["id"]
+    start(call, session)
+    path = f"/ws/sessions/{session}"
+    with client.websocket_connect(path) as denied:
+        denied.send_json({"type": "auth", "token": stranger[1]})
+        assert denied.receive_json()["data"]["code"] == "forbidden"
+        assert denied.receive()["code"] == 4403
+    with client.websocket_connect(path) as instructor, client.websocket_connect(path) as student:
+        for ws, actor in ((instructor, teacher), (student, s1)):
+            ws.send_json({"type": "auth", "token": actor[1]})
+            ws.send_json({"type": "ping"})
+            assert ws.receive_json() == {"type": "pong"}
+        ua = UUID(session)
+        ca = UUID(classroom["id"])
+        with client.app.state.session_factory.begin() as db:
+            for actor in (s1, s2):
+                record_signal(db, ca, ua, UUID(actor[0]), "VLAN", uuid4(), "pdr", min_group_size=2)
+        client.portal.call(dispatch_pending, client.app)
+        assert instructor.receive_json()["type"] == "session.started"
+        assert instructor.receive_json()["type"] == "collective_difficulty.detected"
+        assert student.receive_json()["type"] == "session.started"
+        student.send_json({"type": "ping"})
+        assert student.receive_json() == {"type": "pong"}
+        enrollments = check(call("GET", f"/classes/{classroom['id']}/enrollments"))["items"]
+        enrollment = next(row for row in enrollments if row["student_id"] == s1[0])
+        check(call("DELETE", f"/classes/{classroom['id']}/enrollments/{enrollment['id']}"), 204)
+        assert call("GET", f"/sessions/{session}", s1).status_code == 403
+        check(call("POST", f"/sessions/{session}/stop"))
+        client.portal.call(dispatch_pending, client.app)
+        assert student.receive_json()["data"]["code"] == "forbidden"
+        assert student.receive()["code"] == 4403
+        assert instructor.receive_json()["type"] == "session.ended"
+        assert instructor.receive_json()["type"] == "report.ready"
+        instructor.send_json({"type": "unsupported-control"})
+        assert instructor.receive_json()["data"]["code"] == "invalid_input"
+        assert instructor.receive()["code"] == 4400
+
+
+def test_background_indexing_and_contract(demo):
+    client, call, classroom, _, (_, _, learner, _, _) = demo
+    document = check(
+        call(
+            "POST",
+            f"/classes/{classroom['id']}/resources",
+            files={"file": ("synthetic.pdf", pdf_document(), "application/pdf")},
+            data={"title": "Networking"},
+        ),
+        201,
+    )
+    assert document["status"] == "pending"
+    working = create_app(client.app.state.settings, provider=SyntheticProvider())
+    with TestClient(working) as running:
+        for _ in range(30):
+            result = check(
+                running.get(
+                    f"/api/v1/resources/{document['id']}",
+                    headers={"Authorization": f"Bearer {learner[1]}"},
+                )
+            )
+            if result["status"] == "ready":
+                break
+            time.sleep(0.1)
+        assert result["status"] == "ready"
+        static = yaml.safe_load((ROOT / "contracts" / "openapi.yaml").read_text())
+        assert check(running.get("/openapi.json")) == static
+
+
+def test_semantic_grouping_and_minimum_group_size(demo):
+    client, call, classroom, _, (_, _, s1, s2, _) = demo
+    id = draft(call, classroom["id"])["id"]
+    start(call, id)
+
+    class RelatedLabels(SyntheticProvider):
+        def embed(self, items):
+            return [([0.0, 1.0] if item == "DNS" else [1.0, 0.0]) + [0.0] * 1534 for item in items]
+
+    provider = RelatedLabels()
+    with client.app.state.session_factory.begin() as db:
+        for name, student in (("VLAN", s1), ("Broadcast segmentation", s2), ("DNS", s2)):
+            record_signal(
+                db,
+                UUID(classroom["id"]),
+                UUID(id),
+                UUID(student[0]),
+                name,
+                uuid4(),
+                "pdr",
+                provider=provider,
+                min_group_size=2,
+            )
+    aggregate = check(call("GET", f"/sessions/{id}/analytics"))
+    assert len(aggregate["groups"]) == 1
+    assert aggregate["groups"][0]["concept_key"] == "vlan"
+    assert aggregate["groups"][0]["distinct_students"] == 2
+
+    from app.analytics.service import analytics
+
+    with client.app.state.session_factory() as db:
+        assert analytics(db, UUID(id), threshold=2, min_group_size=3).groups == []

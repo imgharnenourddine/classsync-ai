@@ -158,10 +158,10 @@ def test_validation_does_not_echo_password(client, credentials):
 
 
 @pytest.mark.parametrize("authorize", [require_class_member, require_teacher])
-def test_class_guards_deny_unverified_access(authorize):
-    with pytest.raises(APIError) as error:
-        authorize(uuid4(), User(role=UserRole.TEACHER), None)
-    assert error.value.status_code == 403
+def test_class_guards_deny_unknown_class(authorize, client):
+    with client.app.state.session_factory() as db, pytest.raises(APIError) as error:
+        authorize(uuid4(), User(role=UserRole.TEACHER), db)
+    assert error.value.status_code == 404
 
 
 def test_migration_and_vector(test_url: URL):

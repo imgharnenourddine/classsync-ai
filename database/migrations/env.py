@@ -2,12 +2,14 @@ from alembic import context
 from sqlalchemy.engine import Connection
 
 from app.core.config import Settings, parse_database_url
-from app.core.database import Base, make_engine
-from app.users.models import User
+from app.core.database import make_engine
+from app.core.model_registry import register_migration_models
+
+metadata = register_migration_models()
 
 
 def migrate(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=Base.metadata)
+    context.configure(connection=connection, target_metadata=metadata)
     with context.begin_transaction():
         context.run_migrations()
 
@@ -20,7 +22,7 @@ def run() -> None:
 
     url = parse_database_url(Settings().database_url.get_secret_value())
     if context.is_offline_mode():
-        context.configure(url=url, target_metadata=Base.metadata, literal_binds=True)
+        context.configure(url=url, target_metadata=metadata, literal_binds=True)
         with context.begin_transaction():
             context.run_migrations()
         return
@@ -33,6 +35,4 @@ def run() -> None:
         engine.dispose()
 
 
-# Import the model before accessing metadata so Alembic can discover it.
-assert User.__table__.metadata is Base.metadata
 run()

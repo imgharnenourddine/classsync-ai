@@ -47,7 +47,7 @@ Notation C/R/U/D = POST collection, GET collection+/{id}, PATCH /{id}, DELETE /{
 | POST /pdr/{id}/debrief | 3 | expected_version -> state+summary |
 | GET/DELETE /sessions/{id}/report | 2 | professeur ; lecture ou suppression |
 | POST /sessions/{id}/report/generate | 2 | professeur ; régénération |
-| GET /health | 2 | public ; 200 avec `{"status":"ok"}` si PostgreSQL, les utilisateurs et pgvector sont prêts ; 503 sinon |
+| GET /health | 2 | public ; 200 avec `{"status":"ok"}` si PostgreSQL, les tables requises et pgvector sont prêts ; 503 sinon |
 ## Socle d’authentification
 
 L’inscription répond 201, 409 pour une adresse déjà inscrite (sans distinction de casse)
@@ -56,6 +56,14 @@ un jeton Bearer et une durée en secondes, ou 401 pour des identifiants invalide
 `GET /users/me` répond 200 avec `id,email,display_name,role,created_at,updated_at`,
 ou 401 si les identifiants Bearer sont absents, invalides ou expirés.
 Les routes d’inscription, de connexion et de santé sont publiques.
+
+## Précisions métier
+
+- `DELETE /classes/{id}` et `DELETE /sessions/{id}` archivent les entités et leurs historiques. Une session active doit être arrêtée au préalable.
+- `POST /classes/join` est idempotent. La révocation par le professeur bloque l’accès et la réutilisation du code par cet étudiant.
+- L’envoi d’un PDF répond 201 avec `status: pending`. Consulter la ressource pour suivre `indexing`, `ready` ou `failed`.
+- Une escalade résolue indique séparément `index_status`. Un professeur peut remettre en attente un index en échec en renvoyant sa réponse à l’identique.
+- Un rapport s’appuie sur les données agrégées persistées. Une présence non mesurée est représentée par `null`.
 
 ## Exemples de contrat
 POST /sessions/{id}/ask

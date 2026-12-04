@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.exceptions import HTTPException
 
 from app.core.schemas import ErrorDetail, ErrorResponse
@@ -52,6 +52,12 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(OperationalError)
     async def db_error(_: Request, _error: OperationalError) -> JSONResponse:
         return error_response(database_unavailable())
+
+    @app.exception_handler(IntegrityError)
+    async def integrity_error(_: Request, error: IntegrityError) -> JSONResponse:
+        if getattr(error.orig, "sqlstate", None) == "23505":
+            return error_response(APIError(409, "conflict", "A conflicting record already exists."))
+        return error_response(APIError(500, "internal_error", "An internal error occurred."))
 
     @app.exception_handler(Exception)
     async def server_error(_: Request, _error: Exception) -> JSONResponse:

@@ -1,482 +1,3648 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
-  title: ClassSync AI (contrat MVP partiel)
+  title: ClassSync AI
   version: 0.1.0
-servers:
-  - url: http://localhost:8000/api/v1
-security:
-  - bearerAuth: []
 paths:
-  /health:
+  /api/v1/health:
     get:
-      security: []
+      tags:
+      - health
+      summary: Health
+      operationId: health_api_v1_health_get
       responses:
         '200':
-          description: PostgreSQL, utilisateurs et pgvector prêts
+          description: Successful Response
           content:
             application/json:
               schema:
-                type: object
-                required: [status]
-                properties:
-                  status: {type: string, enum: [ok]}
+                $ref: '#/components/schemas/HealthResponse'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '503':
-          $ref: '#/components/responses/Error'
-  /auth/register:
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/register:
     post:
-      security: []
+      tags:
+      - auth
+      summary: Register
+      operationId: register_api_v1_auth_register_post
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [email, password, display_name, role]
-              properties:
-                email: {type: string, format: email, maxLength: 254}
-                password: {type: string, format: password, minLength: 8, maxLength: 128}
-                display_name: {type: string, minLength: 1, maxLength: 120}
-                role: {type: string, enum: [student, teacher], description: Professeur en mode démo uniquement}
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
       responses:
         '201':
-          description: Utilisateur créé
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UserRead'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
-          $ref: '#/components/responses/Error'
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
-        '503':
-          $ref: '#/components/responses/Error'
-  /auth/login:
-    post:
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [email, password]
-              properties:
-                email: {type: string, format: email, maxLength: 254}
-                password: {type: string, format: password, minLength: 1, maxLength: 128}
-      responses:
-        '200':
-          description: Jeton d’accès
+          description: Conflict
           content:
             application/json:
               schema:
-                type: object
-                required: [access_token, token_type, expires_in, user]
-                properties:
-                  access_token: {type: string}
-                  token_type: {type: string, enum: [bearer]}
-                  expires_in: {type: integer, description: Durée en secondes}
-                  user:
-                    $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/login:
+    post:
+      tags:
+      - auth
+      summary: Login
+      operationId: login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
-        '503':
-          $ref: '#/components/responses/Error'
-  /users/me:
-    get:
-      responses:
-        '200':
-          description: Utilisateur connecté
+          description: Unauthorized
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/users/me:
+    get:
+      tags:
+      - users
+      summary: Current User
+      operationId: current_user_api_v1_users_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRead'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          $ref: '#/components/responses/Error'
-        '503':
-          $ref: '#/components/responses/Error'
-  /sessions/{id}/transcript:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      parameters:
-        - {name: after_seq, in: query, schema: {type: integer, minimum: -1, default: -1}}
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
-        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
-      responses:
-        '200':
-          description: Segments finaux triés par séquence
+          description: Unauthorized
           content:
             application/json:
               schema:
-                type: object
-                required: [items, total, limit, offset]
-                properties:
-                  items: {type: array, items: {$ref: '#/components/schemas/Transcript'}}
-                  total: {type: integer}
-                  limit: {type: integer}
-                  offset: {type: integer}
-        '403':
-          $ref: '#/components/responses/Error'
-  /transcript/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    patch:
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [text]
-              properties:
-                text: {type: string, minLength: 1, maxLength: 8000}
-      responses:
-        '200':
-          description: Segment corrigé et réindexé
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Transcript'}
-        '403':
-          $ref: '#/components/responses/Error'
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
     delete:
+      tags:
+      - users
+      summary: Delete User
+      operationId: delete_user_api_v1_users_me_delete
       responses:
-        '204': {description: Segment et index supprimés}
-        '403':
-          $ref: '#/components/responses/Error'
-  /resources/{id}/reindex:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      responses:
-        '200':
-          description: PDF indexé
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, status]
-                properties:
-                  id: {type: string, format: uuid}
-                  status: {type: string, enum: [ready]}
-        '403':
-          $ref: '#/components/responses/Error'
+        '204':
+          description: Successful Response
         '422':
-          $ref: '#/components/responses/Error'
-        '502':
-          $ref: '#/components/responses/Error'
-  /sources/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      responses:
-        '200':
-          description: Extrait et emplacement de la source autorisée
+          description: Unprocessable Entity
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/Citation'
-                  - type: object
-                    required: [session_id, resource_id, validated_answer_id, audio_available]
-                    properties:
-                      session_id: {type: string, format: uuid, nullable: true}
-                      resource_id: {type: string, format: uuid, nullable: true}
-                      validated_answer_id: {type: string, format: uuid, nullable: true}
-                      audio_available: {type: boolean}
-        '404':
-          $ref: '#/components/responses/Error'
-  /sessions/{id}/questions:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      parameters:
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
-        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
-      responses:
-        '200': {description: Historique paginé privé}
-        '403':
-          $ref: '#/components/responses/Error'
-  /questions/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      responses:
-        '200': {description: Question et réponse privées}
-        '404':
-          $ref: '#/components/responses/Error'
-    delete:
-      responses:
-        '204': {description: Question supprimée}
-        '404':
-          $ref: '#/components/responses/Error'
-  /sessions/{id}/checkpoints:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      parameters:
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
-        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
-      responses:
-        '200': {description: Checkpoints paginés de la session}
-        '403':
-          $ref: '#/components/responses/Error'
-    post:
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/CheckpointFields'}
-      responses:
-        '201':
-          description: Checkpoint créé par le professeur
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service Unavailable
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Checkpoint'}
-        '403':
-          $ref: '#/components/responses/Error'
-  /checkpoints/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      responses:
-        '200':
-          description: Checkpoint de la session
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Checkpoint'}
-        '403':
-          $ref: '#/components/responses/Error'
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
     patch:
+      tags:
+      - users
+      summary: Edit User
+      operationId: edit_user_api_v1_users_me_patch
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                concept: {type: string}
-                summary: {type: string}
-                start_ms: {type: integer, minimum: 0}
-                end_ms: {type: integer, minimum: 0}
-                source_chunk_ids: {type: array, items: {type: string, format: uuid}}
+              $ref: '#/components/schemas/ProfileEdit'
+        required: true
       responses:
         '200':
-          description: Checkpoint modifié par le professeur
+          description: Successful Response
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Checkpoint'}
-        '403':
-          $ref: '#/components/responses/Error'
+              schema:
+                $ref: '#/components/schemas/UserRead'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/classes/join:
+    post:
+      tags:
+      - enrollments
+      summary: Join Class
+      operationId: join_class_api_v1_classes_join_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Join'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentRead'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/classes/{id}/enrollments:
+    get:
+      tags:
+      - enrollments
+      summary: List Students
+      operationId: list_students_api_v1_classes__id__enrollments_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_EnrollmentRead_'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/classes/{id}/enrollments/{enrollment_id}:
     delete:
-      responses:
-        '204': {description: Checkpoint supprimé par le professeur}
-        '403':
-          $ref: '#/components/responses/Error'
-  /sessions/{id}/ask:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      requestBody:
+      tags:
+      - enrollments
+      summary: Remove Student
+      operationId: remove_student_api_v1_classes__id__enrollments__enrollment_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
         required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [question, client_request_id]
-              properties:
-                question: {type: string}
-                client_request_id: {type: string}
-                checkpoint_id: {type: string, format: uuid, nullable: true}
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: enrollment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Enrollment Id
       responses:
-        '200':
-          description: Réponse sourcée ou insuffisance
+        '204':
+          description: Successful Response
+        '422':
           content:
             application/json:
               schema:
-                type: object
-                required: [question_id, status, answer, can_escalate]
-                properties:
-                  question_id: {type: string, format: uuid}
-                  status: {type: string, enum: [answered, insufficient_sources]}
-                  answer:
-                    type: object
-                    required: [text, citations]
-                    properties:
-                      text: {type: string}
-                      citations:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/Citation'
-                  can_escalate: {type: boolean}
-  /sessions/{id}/breakpoints:
-    parameters:
-      - $ref: '#/components/parameters/Id'
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/classes:
     post:
+      tags:
+      - classrooms
+      summary: Create Class
+      operationId: create_class_api_v1_classes_post
+      security:
+      - HTTPBearer: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [timestamp_ms, reason]
-              properties:
-                timestamp_ms: {type: integer, minimum: 0}
-                reason: {type: string}
-                note: {type: string}
-                checkpoint_id: {type: string, format: uuid, nullable: true}
+              $ref: '#/components/schemas/ClassCreate'
       responses:
         '201':
-          description: Breakpoint personnel créé
-  /sessions/{id}/pdr:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [concept]
-              properties:
-                concept: {type: string}
-                level: {type: string, enum: [beginner, intermediate, advanced]}
-                time_budget_seconds: {type: integer, minimum: 30}
-                checkpoint_id: {type: string, format: uuid, nullable: true}
-      responses:
-        '201':
-          description: État initial PDR
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PDRState'
-  /pdr/{id}/respond:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [text, expected_version, client_request_id]
-              properties:
-                text: {type: string}
-                expected_version: {type: integer}
-                client_request_id: {type: string}
+                $ref: '#/components/schemas/ClassRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    get:
+      tags:
+      - classrooms
+      summary: List Classes
+      operationId: list_classes_api_v1_classes_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
       responses:
         '200':
-          description: Tour suivant
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PDRState'
-        '409':
-          description: Version obsolète
+                $ref: '#/components/schemas/Page_ClassRead_'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/classes/{id}:
+    get:
+      tags:
+      - classrooms
+      summary: Get Class
+      operationId: get_class_api_v1_classes__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    patch:
+      tags:
+      - classrooms
+      summary: Edit Class
+      operationId: edit_class_api_v1_classes__id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - classrooms
+      summary: Archive Class
+      operationId: archive_class_api_v1_classes__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/classes/{id}/sessions:
+    post:
+      tags:
+      - sessions
+      summary: Create Lecture
+      operationId: create_lecture_api_v1_classes__id__sessions_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LectureCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LectureRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    get:
+      tags:
+      - sessions
+      summary: List Lectures
+      operationId: list_lectures_api_v1_classes__id__sessions_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_LectureRead_'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}:
+    get:
+      tags:
+      - sessions
+      summary: Read Lecture
+      operationId: read_lecture_api_v1_sessions__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LectureRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    patch:
+      tags:
+      - sessions
+      summary: Edit Lecture
+      operationId: edit_lecture_api_v1_sessions__id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LectureChange'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LectureRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - sessions
+      summary: Archive Lecture
+      operationId: archive_lecture_api_v1_sessions__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/start:
+    post:
+      tags:
+      - sessions
+      summary: Start Lecture
+      operationId: start_lecture_api_v1_sessions__id__start_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartLecture'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LectureRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/stop:
+    post:
+      tags:
+      - sessions
+      summary: Stop Lecture
+      operationId: stop_lecture_api_v1_sessions__id__stop_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LectureRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/classes/{id}/resources:
+    post:
+      tags:
+      - resources
+      summary: Upload Pdf
+      operationId: upload_pdf_api_v1_classes__id__resources_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_pdf_api_v1_classes__id__resources_post'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    get:
+      tags:
+      - resources
+      summary: List Resources
+      operationId: list_resources_api_v1_classes__id__resources_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_ResourceRead_'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/resources/{id}:
+    get:
+      tags:
+      - resources
+      summary: Get Resource
+      operationId: get_resource_api_v1_resources__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    patch:
+      tags:
+      - resources
+      summary: Edit Resource
+      operationId: edit_resource_api_v1_resources__id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceEdit'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - resources
+      summary: Delete Resource
+      operationId: delete_resource_api_v1_resources__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/resources/{id}/download:
+    get:
+      tags:
+      - resources
+      summary: Download Resource
+      operationId: download_resource_api_v1_resources__id__download_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/breakpoints:
+    post:
+      tags:
+      - breakpoints
+      summary: Create Marker
+      operationId: create_marker_api_v1_sessions__id__breakpoints_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakpointCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakpointRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    get:
+      tags:
+      - breakpoints
+      summary: List Markers
+      operationId: list_markers_api_v1_sessions__id__breakpoints_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^(pending|resolved)$
+          - type: 'null'
+          title: Status
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_BreakpointRead_'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/breakpoints/{id}:
+    get:
+      tags:
+      - breakpoints
+      summary: Get Marker
+      operationId: get_marker_api_v1_breakpoints__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakpointRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    patch:
+      tags:
+      - breakpoints
+      summary: Update Marker
+      operationId: update_marker_api_v1_breakpoints__id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakpointEdit'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakpointRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - breakpoints
+      summary: Delete Marker
+      operationId: delete_marker_api_v1_breakpoints__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/breakpoints/{id}/resolve:
+    post:
+      tags:
+      - breakpoints
+      summary: Resolve Marker
+      operationId: resolve_marker_api_v1_breakpoints__id__resolve_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakpointRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/analytics:
+    get:
+      tags:
+      - analytics
+      summary: Session Analytics
+      operationId: session_analytics_api_v1_sessions__id__analytics_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Analytics'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/questions/{id}/escalate:
+    post:
+      tags:
+      - escalations
+      summary: Escalate
+      operationId: escalate_api_v1_questions__id__escalate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Consent'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscalationRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/escalations:
+    get:
+      tags:
+      - escalations
+      summary: List Escalations
+      operationId: list_escalations_api_v1_sessions__id__escalations_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_EscalationRead_'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/escalations/{id}:
+    get:
+      tags:
+      - escalations
+      summary: Get Escalation
+      operationId: get_escalation_api_v1_escalations__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscalationRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - escalations
+      summary: Cancel Escalation
+      operationId: cancel_escalation_api_v1_escalations__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/escalations/{id}/answer:
+    post:
+      tags:
+      - escalations
+      summary: Respond
+      operationId: respond_api_v1_escalations__id__answer_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherAnswer'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscalationRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/classes/{id}/memory:
+    get:
+      tags:
+      - memory
+      summary: List Memory
+      operationId: list_memory_api_v1_classes__id__memory_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page_MemoryRead_'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/memory/{id}:
+    get:
+      tags:
+      - memory
+      summary: Read Memory
+      operationId: read_memory_api_v1_memory__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    patch:
+      tags:
+      - memory
+      summary: Edit Memory
+      operationId: edit_memory_api_v1_memory__id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemoryEdit'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - memory
+      summary: Delete Memory
+      operationId: delete_memory_api_v1_memory__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/report:
+    get:
+      tags:
+      - reports
+      summary: Read Report
+      operationId: read_report_api_v1_sessions__id__report_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - reports
+      summary: Delete Report
+      operationId: delete_report_api_v1_sessions__id__report_delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/report/generate:
+    post:
+      tags:
+      - reports
+      summary: Regenerate Report
+      operationId: regenerate_report_api_v1_sessions__id__report_generate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/checkpoints:
+    get:
+      tags:
+      - checkpoints
+      summary: List Checkpoints
+      operationId: list_checkpoints_api_v1_sessions__id__checkpoints_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    post:
+      tags:
+      - checkpoints
+      summary: Create Checkpoint
+      operationId: create_checkpoint_api_v1_sessions__id__checkpoints_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckpointFields'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckpointRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/checkpoints/{id}:
+    get:
+      tags:
+      - checkpoints
+      summary: Get Checkpoint
+      operationId: get_checkpoint_api_v1_checkpoints__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckpointRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    patch:
+      tags:
+      - checkpoints
+      summary: Update Checkpoint
+      operationId: update_checkpoint_api_v1_checkpoints__id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckpointEdit'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckpointRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - checkpoints
+      summary: Delete Checkpoint
+      operationId: delete_checkpoint_api_v1_checkpoints__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/ask:
+    post:
+      tags:
+      - questions
+      summary: Ask Question
+      operationId: ask_question_api_v1_sessions__id__ask_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskResult'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/questions:
+    get:
+      tags:
+      - questions
+      summary: List Questions
+      operationId: list_questions_api_v1_sessions__id__questions_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/questions/{id}:
+    get:
+      tags:
+      - questions
+      summary: Get Question
+      operationId: get_question_api_v1_questions__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - questions
+      summary: Delete Question
+      operationId: delete_question_api_v1_questions__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/resources/{id}/reindex:
+    post:
+      tags:
+      - resources
+      summary: Reindex Resource
+      operationId: reindex_resource_api_v1_resources__id__reindex_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sources/{id}:
+    get:
+      tags:
+      - sources
+      summary: Rewind
+      operationId: rewind_api_v1_sources__id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Source'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/sessions/{id}/transcript:
+    get:
+      tags:
+      - transcript
+      summary: List Transcript
+      operationId: list_transcript_api_v1_sessions__id__transcript_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      - name: after_seq
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: -1
+          default: -1
+          title: After Seq
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+  /api/v1/transcript/{id}:
+    patch:
+      tags:
+      - transcript
+      summary: Correct Transcript
+      operationId: correct_transcript_api_v1_transcript__id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Correction'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptRead'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
+    delete:
+      tags:
+      - transcript
+      summary: Delete Transcript
+      operationId: delete_transcript_api_v1_transcript__id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Unprocessable Entity
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Service Unavailable
 components:
-  responses:
-    Error:
-      description: Erreur de la requête
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-  parameters:
-    Id:
-      name: id
-      in: path
-      required: true
-      schema: {type: string, format: uuid}
   schemas:
-    Transcript:
-      type: object
-      required: [id, session_id, seq, start_ms, end_ms, text, language, version, created_at, updated_at]
+    Analytics:
       properties:
-        id: {type: string, format: uuid}
-        session_id: {type: string, format: uuid}
-        seq: {type: integer}
-        start_ms: {type: integer}
-        end_ms: {type: integer}
-        text: {type: string}
-        language: {type: string, nullable: true}
-        version: {type: integer}
-        created_at: {type: string, format: date-time}
-        updated_at: {type: string, format: date-time}
-    CheckpointFields:
-      type: object
-      required: [concept, summary, start_ms, end_ms, source_chunk_ids]
-      properties:
-        concept: {type: string, minLength: 1, maxLength: 120}
-        summary: {type: string, minLength: 1, maxLength: 1200}
-        start_ms: {type: integer, minimum: 0}
-        end_ms: {type: integer, minimum: 0}
-        source_chunk_ids: {type: array, maxItems: 64, items: {type: string, format: uuid}}
-    Checkpoint:
-      allOf:
-        - $ref: '#/components/schemas/CheckpointFields'
-        - type: object
-          required: [id, session_id, status, generated_by]
-          properties:
-            id: {type: string, format: uuid}
-            session_id: {type: string, format: uuid}
-            status: {type: string, enum: [draft, final]}
-            generated_by: {type: string, enum: [automatic, teacher]}
-    Error:
-      type: object
-      required: [error]
-      properties:
-        error:
-          type: object
-          required: [code, message]
-          properties:
-            code: {type: string}
-            message: {type: string}
-    User:
-      type: object
-      required: [id, email, display_name, role, created_at, updated_at]
-      properties:
-        id: {type: string, format: uuid}
-        email: {type: string, format: email}
-        display_name: {type: string}
-        role: {type: string, enum: [student, teacher]}
-        created_at: {type: string, format: date-time}
-        updated_at: {type: string, format: date-time}
-    Citation:
-      type: object
-      required: [source_id, source_type, excerpt]
-      properties:
-        source_id: {type: string, format: uuid}
-        source_type: {type: string, enum: [transcript, resource, validated_answer]}
-        excerpt: {type: string}
-        page: {type: integer, nullable: true}
-        start_ms: {type: integer, nullable: true}
-        end_ms: {type: integer, nullable: true}
-    PDRState:
-      type: object
-      required: [id, phase, status, version, message, available_actions, sources]
-      properties:
-        id: {type: string, format: uuid}
-        phase: {type: string, enum: [frame, invent, challenge, iterate, reveal, transfer, debrief]}
-        status: {type: string, enum: [active, completed, cancelled]}
-        version: {type: integer}
-        message: {type: string}
-        available_actions:
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        groups:
+          items:
+            $ref: '#/components/schemas/Group'
           type: array
-          items: {type: string}
-        sources:
-          type: array
+          title: Groups
+        threshold:
+          type: integer
+          title: Threshold
+        min_group_size:
+          type: integer
+          title: Min Group Size
+      type: object
+      required:
+      - session_id
+      - groups
+      - threshold
+      - min_group_size
+      title: Analytics
+    AnswerBody:
+      properties:
+        text:
+          type: string
+          title: Text
+        citations:
           items:
             $ref: '#/components/schemas/Citation'
+          type: array
+          title: Citations
+      type: object
+      required:
+      - text
+      - citations
+      title: AnswerBody
+    AskRequest:
+      properties:
+        question:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Question
+        client_request_id:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Client Request Id
+        checkpoint_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Checkpoint Id
+      additionalProperties: false
+      type: object
+      required:
+      - question
+      - client_request_id
+      title: AskRequest
+    AskResult:
+      properties:
+        question_id:
+          type: string
+          format: uuid
+          title: Question Id
+        status:
+          type: string
+          title: Status
+        answer:
+          $ref: '#/components/schemas/AnswerBody'
+        can_escalate:
+          type: boolean
+          title: Can Escalate
+      type: object
+      required:
+      - question_id
+      - status
+      - answer
+      - can_escalate
+      title: AskResult
+    Body_upload_pdf_api_v1_classes__id__resources_post:
+      properties:
+        file:
+          type: string
+          format: binary
+          contentMediaType: application/octet-stream
+          title: File
+        title:
+          type: string
+          maxLength: 160
+          minLength: 1
+          title: Title
+      type: object
+      required:
+      - file
+      - title
+      title: Body_upload_pdf_api_v1_classes__id__resources_post
+    BreakpointCreate:
+      properties:
+        timestamp_ms:
+          type: integer
+          maximum: 86400000.0
+          minimum: 0.0
+          title: Timestamp Ms
+        checkpoint_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Checkpoint Id
+        reason:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Reason
+        note:
+          anyOf:
+          - type: string
+            maxLength: 1200
+          - type: 'null'
+          title: Note
+      additionalProperties: false
+      type: object
+      required:
+      - timestamp_ms
+      - reason
+      title: BreakpointCreate
+    BreakpointEdit:
+      properties:
+        note:
+          anyOf:
+          - type: string
+            maxLength: 1200
+          - type: 'null'
+          title: Note
+          nullable_update: true
+        status:
+          anyOf:
+          - type: string
+            pattern: ^(pending|resolved)$
+          - type: 'null'
+          title: Status
+      additionalProperties: false
+      type: object
+      title: BreakpointEdit
+    BreakpointRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        student_id:
+          type: string
+          format: uuid
+          title: Student Id
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        checkpoint_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Checkpoint Id
+        timestamp_ms:
+          type: integer
+          title: Timestamp Ms
+        reason:
+          type: string
+          title: Reason
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+        status:
+          type: string
+          title: Status
+      type: object
+      required:
+      - id
+      - student_id
+      - session_id
+      - checkpoint_id
+      - timestamp_ms
+      - reason
+      - note
+      - status
+      title: BreakpointRead
+    CheckpointEdit:
+      properties:
+        concept:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Concept
+        summary:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Summary
+        start_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Start Ms
+        end_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: End Ms
+        source_chunk_ids:
+          anyOf:
+          - items:
+              type: string
+              format: uuid
+            type: array
+          - type: 'null'
+          title: Source Chunk Ids
+      additionalProperties: false
+      type: object
+      title: CheckpointEdit
+    CheckpointFields:
+      properties:
+        concept:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Concept
+        summary:
+          type: string
+          maxLength: 1200
+          minLength: 1
+          title: Summary
+        start_ms:
+          type: integer
+          minimum: 0.0
+          title: Start Ms
+        end_ms:
+          type: integer
+          minimum: 0.0
+          title: End Ms
+        source_chunk_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          maxItems: 64
+          title: Source Chunk Ids
+      additionalProperties: false
+      type: object
+      required:
+      - concept
+      - summary
+      - start_ms
+      - end_ms
+      - source_chunk_ids
+      title: CheckpointFields
+    CheckpointRead:
+      properties:
+        concept:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Concept
+        summary:
+          type: string
+          maxLength: 1200
+          minLength: 1
+          title: Summary
+        start_ms:
+          type: integer
+          minimum: 0.0
+          title: Start Ms
+        end_ms:
+          type: integer
+          minimum: 0.0
+          title: End Ms
+        source_chunk_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          maxItems: 64
+          title: Source Chunk Ids
+        id:
+          type: string
+          format: uuid
+          title: Id
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        status:
+          type: string
+          title: Status
+        generated_by:
+          type: string
+          title: Generated By
+      additionalProperties: false
+      type: object
+      required:
+      - concept
+      - summary
+      - start_ms
+      - end_ms
+      - source_chunk_ids
+      - id
+      - session_id
+      - status
+      - generated_by
+      title: CheckpointRead
+    Citation:
+      properties:
+        source_id:
+          type: string
+          format: uuid
+          title: Source Id
+        source_type:
+          type: string
+          enum:
+          - transcript
+          - resource
+          - validated_answer
+          title: Source Type
+        excerpt:
+          type: string
+          title: Excerpt
+        page:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Page
+        start_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Start Ms
+        end_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: End Ms
+      type: object
+      required:
+      - source_id
+      - source_type
+      - excerpt
+      - page
+      - start_ms
+      - end_ms
+      title: Citation
+    ClassCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Name
+        description:
+          type: string
+          maxLength: 4000
+          title: Description
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: ClassCreate
+    ClassRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        teacher_id:
+          type: string
+          format: uuid
+          title: Teacher Id
+        name:
+          type: string
+          title: Name
+        description:
+          type: string
+          title: Description
+        join_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Join Code
+        archived_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Archived At
+      type: object
+      required:
+      - id
+      - teacher_id
+      - name
+      - description
+      - join_code
+      - archived_at
+      title: ClassRead
+    ClassUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 120
+            minLength: 1
+          - type: 'null'
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+          title: Description
+      additionalProperties: false
+      type: object
+      title: ClassUpdate
+    Consent:
+      properties:
+        consent:
+          type: boolean
+          title: Consent
+      additionalProperties: false
+      type: object
+      required:
+      - consent
+      title: Consent
+    Correction:
+      properties:
+        text:
+          type: string
+          maxLength: 8000
+          minLength: 1
+          title: Text
+      additionalProperties: false
+      type: object
+      required:
+      - text
+      title: Correction
+    EnrollmentRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        class_id:
+          type: string
+          format: uuid
+          title: Class Id
+        student_id:
+          type: string
+          format: uuid
+          title: Student Id
+        status:
+          type: string
+          title: Status
+      type: object
+      required:
+      - id
+      - class_id
+      - student_id
+      - status
+      title: EnrollmentRead
+    ErrorDetail:
+      properties:
+        code:
+          type: string
+          title: Code
+        message:
+          type: string
+          title: Message
+      type: object
+      required:
+      - code
+      - message
+      title: ErrorDetail
+    ErrorResponse:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+      type: object
+      required:
+      - error
+      title: ErrorResponse
+    EscalationCounts:
+      properties:
+        pending:
+          type: integer
+          title: Pending
+        resolved:
+          type: integer
+          title: Resolved
+        cancelled:
+          type: integer
+          title: Cancelled
+      type: object
+      required:
+      - pending
+      - resolved
+      - cancelled
+      title: EscalationCounts
+    EscalationRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        question_id:
+          type: string
+          format: uuid
+          title: Question Id
+        status:
+          type: string
+          title: Status
+        consented_at:
+          type: string
+          format: date-time
+          title: Consented At
+        teacher_answer_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Teacher Answer Id
+        index_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Index Status
+        question:
+          type: string
+          title: Question
+        answer:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Answer
+      type: object
+      required:
+      - id
+      - question_id
+      - status
+      - consented_at
+      - teacher_answer_id
+      - index_status
+      - question
+      - answer
+      title: EscalationRead
+    Group:
+      properties:
+        concept_key:
+          type: string
+          title: Concept Key
+        label:
+          type: string
+          title: Label
+        distinct_students:
+          type: integer
+          title: Distinct Students
+        signal_count:
+          type: integer
+          title: Signal Count
+        examples:
+          items:
+            type: string
+          type: array
+          title: Examples
+        recommendation:
+          type: string
+          title: Recommendation
+      type: object
+      required:
+      - concept_key
+      - label
+      - distinct_students
+      - signal_count
+      - examples
+      - recommendation
+      title: Group
+    HealthResponse:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          default: ok
+      type: object
+      title: HealthResponse
+    Join:
+      properties:
+        join_code:
+          type: string
+          maxLength: 32
+          minLength: 8
+          title: Join Code
+      additionalProperties: false
+      type: object
+      required:
+      - join_code
+      title: Join
+    LectureChange:
+      properties:
+        title:
+          anyOf:
+          - type: string
+            maxLength: 160
+            minLength: 1
+          - type: 'null'
+          title: Title
+      additionalProperties: false
+      type: object
+      title: LectureChange
+    LectureCreate:
+      properties:
+        title:
+          type: string
+          maxLength: 160
+          minLength: 1
+          title: Title
+      additionalProperties: false
+      type: object
+      required:
+      - title
+      title: LectureCreate
+    LectureRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        class_id:
+          type: string
+          format: uuid
+          title: Class Id
+        title:
+          type: string
+          title: Title
+        status:
+          type: string
+          title: Status
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+        ended_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Ended At
+        consent_recorded_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Consent Recorded At
+        archived_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Archived At
+        audio_retained:
+          type: boolean
+          title: Audio Retained
+      type: object
+      required:
+      - id
+      - class_id
+      - title
+      - status
+      - started_at
+      - ended_at
+      - consent_recorded_at
+      - archived_at
+      - audio_retained
+      title: LectureRead
+    LectureSummary:
+      properties:
+        title:
+          type: string
+          title: Title
+        status:
+          type: string
+          title: Status
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+        ended_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Ended At
+      type: object
+      required:
+      - title
+      - status
+      - started_at
+      - ended_at
+      title: LectureSummary
+    LoginRequest:
+      properties:
+        email:
+          type: string
+          format: email
+          title: Email
+        password:
+          type: string
+          maxLength: 128
+          minLength: 1
+          format: password
+          title: Password
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      title: LoginRequest
+    MemoryEdit:
+      properties:
+        note:
+          anyOf:
+          - type: string
+            maxLength: 1200
+          - type: 'null'
+          title: Note
+          nullable_update: true
+        preference:
+          anyOf:
+          - type: string
+            maxLength: 250
+          - type: 'null'
+          title: Preference
+          nullable_update: true
+        reset:
+          type: boolean
+          title: Reset
+          default: false
+      additionalProperties: false
+      type: object
+      title: MemoryEdit
+    MemoryRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        student_id:
+          type: string
+          format: uuid
+          title: Student Id
+        class_id:
+          type: string
+          format: uuid
+          title: Class Id
+        concept_key:
+          type: string
+          title: Concept Key
+        status:
+          type: string
+          title: Status
+        evidence_count:
+          type: integer
+          title: Evidence Count
+        last_seen:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Seen
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+        preference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Preference
+      type: object
+      required:
+      - id
+      - student_id
+      - class_id
+      - concept_key
+      - status
+      - evidence_count
+      - last_seen
+      - note
+      - preference
+      title: MemoryRead
+    Page_BreakpointRead_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/BreakpointRead'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[BreakpointRead]
+    Page_ClassRead_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ClassRead'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[ClassRead]
+    Page_EnrollmentRead_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/EnrollmentRead'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[EnrollmentRead]
+    Page_EscalationRead_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/EscalationRead'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[EscalationRead]
+    Page_LectureRead_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/LectureRead'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[LectureRead]
+    Page_MemoryRead_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MemoryRead'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[MemoryRead]
+    Page_ResourceRead_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ResourceRead'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: Page[ResourceRead]
+    ProfileEdit:
+      properties:
+        display_name:
+          anyOf:
+          - type: string
+            maxLength: 120
+            minLength: 1
+          - type: 'null'
+          title: Display Name
+      additionalProperties: false
+      type: object
+      title: ProfileEdit
+    RegisterRequest:
+      properties:
+        email:
+          type: string
+          format: email
+          title: Email
+        password:
+          type: string
+          maxLength: 128
+          minLength: 8
+          format: password
+          title: Password
+          writeOnly: true
+        display_name:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Display Name
+        role:
+          $ref: '#/components/schemas/UserRole'
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      - display_name
+      - role
+      title: RegisterRequest
+    ReportAggregate:
+      properties:
+        lecture:
+          $ref: '#/components/schemas/LectureSummary'
+        participating_students:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Participating Students
+        transcript_segments:
+          type: integer
+          title: Transcript Segments
+        checkpoints:
+          type: integer
+          title: Checkpoints
+        question_count:
+          type: integer
+          title: Question Count
+        discussed_concepts:
+          items:
+            type: string
+          type: array
+          title: Discussed Concepts
+        collective_difficulties:
+          items:
+            $ref: '#/components/schemas/Group'
+          type: array
+          title: Collective Difficulties
+        escalations:
+          $ref: '#/components/schemas/EscalationCounts'
+        unresolved_questions:
+          type: integer
+          title: Unresolved Questions
+        pdr_outcomes:
+          anyOf:
+          - additionalProperties:
+              type: integer
+            type: object
+          - type: 'null'
+          title: Pdr Outcomes
+        recommendations:
+          items:
+            type: string
+          type: array
+          title: Recommendations
+      type: object
+      required:
+      - lecture
+      - participating_students
+      - transcript_segments
+      - checkpoints
+      - question_count
+      - discussed_concepts
+      - collective_difficulties
+      - escalations
+      - unresolved_questions
+      - pdr_outcomes
+      - recommendations
+      title: ReportAggregate
+    ReportRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        status:
+          type: string
+          title: Status
+        aggregate_json:
+          $ref: '#/components/schemas/ReportAggregate'
+        generated_at:
+          type: string
+          format: date-time
+          title: Generated At
+      type: object
+      required:
+      - id
+      - session_id
+      - status
+      - aggregate_json
+      - generated_at
+      title: ReportRead
+    ResourceEdit:
+      properties:
+        title:
+          anyOf:
+          - type: string
+            maxLength: 160
+            minLength: 1
+          - type: 'null'
+          title: Title
+      additionalProperties: false
+      type: object
+      title: ResourceEdit
+    ResourceRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        class_id:
+          type: string
+          format: uuid
+          title: Class Id
+        title:
+          type: string
+          title: Title
+        filename:
+          type: string
+          title: Filename
+        mime_type:
+          type: string
+          title: Mime Type
+        size_bytes:
+          type: integer
+          title: Size Bytes
+        status:
+          type: string
+          title: Status
+        version:
+          type: integer
+          title: Version
+      type: object
+      required:
+      - id
+      - class_id
+      - title
+      - filename
+      - mime_type
+      - size_bytes
+      - status
+      - version
+      title: ResourceRead
+    Source:
+      properties:
+        source_id:
+          type: string
+          format: uuid
+          title: Source Id
+        source_type:
+          type: string
+          enum:
+          - transcript
+          - resource
+          - validated_answer
+          title: Source Type
+        excerpt:
+          type: string
+          title: Excerpt
+        page:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Page
+        start_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Start Ms
+        end_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: End Ms
+        session_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Session Id
+        resource_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Resource Id
+        validated_answer_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Validated Answer Id
+        audio_available:
+          type: boolean
+          title: Audio Available
+          default: false
+      type: object
+      required:
+      - source_id
+      - source_type
+      - excerpt
+      - page
+      - start_ms
+      - end_ms
+      - session_id
+      - resource_id
+      - validated_answer_id
+      title: Source
+    StartLecture:
+      properties:
+        consent_confirmed:
+          type: boolean
+          title: Consent Confirmed
+      additionalProperties: false
+      type: object
+      required:
+      - consent_confirmed
+      title: StartLecture
+    TeacherAnswer:
+      properties:
+        text:
+          type: string
+          maxLength: 8000
+          minLength: 1
+          title: Text
+      additionalProperties: false
+      type: object
+      required:
+      - text
+      title: TeacherAnswer
+    TokenResponse:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        token_type:
+          type: string
+          const: bearer
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+        user:
+          $ref: '#/components/schemas/UserRead'
+      type: object
+      required:
+      - access_token
+      - expires_in
+      - user
+      title: TokenResponse
+    TranscriptRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        seq:
+          type: integer
+          title: Seq
+        start_ms:
+          type: integer
+          title: Start Ms
+        end_ms:
+          type: integer
+          title: End Ms
+        text:
+          type: string
+          title: Text
+        language:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Language
+        version:
+          type: integer
+          title: Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - session_id
+      - seq
+      - start_ms
+      - end_ms
+      - text
+      - language
+      - version
+      - created_at
+      - updated_at
+      title: TranscriptRead
+    UserRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          type: string
+          format: email
+          title: Email
+        display_name:
+          type: string
+          title: Display Name
+        role:
+          $ref: '#/components/schemas/UserRole'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - email
+      - display_name
+      - role
+      - created_at
+      - updated_at
+      title: UserRead
+    UserRole:
+      type: string
+      enum:
+      - teacher
+      - student
+      title: UserRole
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      scheme: bearer

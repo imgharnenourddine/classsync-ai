@@ -12,7 +12,6 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import func, select
 
 from app.agents.boundaries import Lecture, Resource, ValidatedAnswer
-from app.agents.integration import register_ai
 from app.agents.provider import AskDecision, ConceptDecision, Transcription, upstream_error
 from app.checkpoints.models import Checkpoint
 from app.checkpoints.service import checkpoint_at
@@ -181,8 +180,13 @@ def scenario(settings, ai_tables):
 
     business = SyntheticBusiness()
     provider = SyntheticProvider()
-    app = create_app(settings.model_copy(update={"demo_mode": True}))
-    ai = register_ai(app, business=business, provider=provider)
+    app = create_app(
+        settings.model_copy(update={"demo_mode": True}),
+        provider=provider,
+        business_adapter=business,
+        start_workers=False,
+    )
+    ai = app.state.ai
     with TestClient(app) as client:
         teacher, teacher_token = register(client, "teacher")
         student, student_token = register(client, "student")

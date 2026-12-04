@@ -42,6 +42,8 @@ def database_ready(db: Session) -> bool:
         db.scalar(
             text(
                 "SELECT to_regclass('users') IS NOT NULL "
+                "AND to_regclass('lecture_sessions') IS NOT NULL "
+                "AND to_regclass('source_chunks') IS NOT NULL "
                 "AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')"
             )
         )
