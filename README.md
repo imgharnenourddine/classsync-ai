@@ -3,10 +3,10 @@
 Copilote pédagogique en temps réel pour Google Meet — Codex AI Hackathon, ENSA Berrechid.
 
 
-
+ ClassSync AI
 
  
-**Statut : spécifications initiales à implémenter, pas une application fonctionnelle.**
+**Statut : spécifications initiales à implémenter, pas une application fonctionnelle.** 
 
 ## Vision
 Le professeur enseigne normalement dans Meet ; les étudiants ouvrent la plateforme web responsive ou le panneau latéral Chrome. Une capture autorisée par session produit une transcription horodatée commune. Le RAG combine cette transcription avec les supports du professeur et les réponses validées. Chaque étudiant peut poser des questions sourcées, retrouver un passage, marquer un blocage et apprendre par découverte (PDR). Le professeur reçoit des signaux agrégés et traite les questions non résolues.
