@@ -1,0 +1,2 @@
+# Tests backend
+Pytest, DB test isolée, provider OpenAI mocké par défaut ; tests réels opt-in sans secret publié. Voir docs/TESTING.md. Dev2 maintient fixtures communes ; chacun possède tests de ses modules.

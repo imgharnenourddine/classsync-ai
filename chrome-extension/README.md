@@ -1,0 +1,2 @@
+# Extension Chrome — Dev 4
+Manifest V3, side panel (Chrome desktop). Bouton ouvre panneau pendant Meet ; login via backend, code classe/session, transcript live, checkpoint courant, breakpoint en un clic, Q&A et citations, lien vers PDR web. Pas de capture audio étudiante, pas de lecture DOM Meet nécessaire au MVP. Permissions minimales sidePanel, storage si nécessaire, host_permissions limitées à backend ; éviter all_urls. Ne jamais stocker clé OpenAI. Tester Load unpacked, reconnexion, logout et invalidation token. Web mobile reste alternative.

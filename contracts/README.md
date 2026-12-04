@@ -1,0 +1,2 @@
+# Contrats communs
+Les spécifications REST complètes sont dans docs/API_CONTRACT.md ; WS dans docs/WEBSOCKET_CONTRACT.md. openapi.yaml est un contrat initial partiel des flux critiques ; Dev2 et propriétaires doivent compléter et vérifier contre /openapi.json FastAPI avant intégration. Les exemples et types ne sont pas des données réelles.

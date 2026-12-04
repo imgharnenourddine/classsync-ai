@@ -1,0 +1,2 @@
+# JSON schemas
+Ajouter schémas versionnés Pydantic/JSON pour User, Classroom, Session, TranscriptChunk, Checkpoint, Breakpoint, Answer, PDRState, Error. Dev2 coordonne, Dev1/3 possèdent leurs types, Dev4 génère ou aligne TS.

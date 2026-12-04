@@ -1,0 +1,6 @@
+# Plan d'intégration — journée hackathon
+H0 : tous valident API/DB/WS ; Dev 2 initialise auth/DB et seeds ; Dev 1+4 testent micro + Meet ; Dev 3 démarre PDR avec retrieval mock ; Dev 4 construit UI avec fixtures. H1–3 : modules en parallèle. H3 : premier parcours réel classe -> session -> transcription -> Q&A. H4–5 : checkpoint/breakpoint + PDR + mémoire. H5–6 : agrégats/escalade/rewind/extension. H6–7 : tests croisés et simplification des blocages. H7–8 : répétition et pitch. Durée indicative, adapter au temps effectif.
+## Dépendances
+Dev 2 fournit auth, IDs, migrations et permissions en premier. Dev 1 fournit search_context et bus WS ; Dev 3 consomme RAG et fournit événements/proofs à Dev 2. Dev 4 utilise types JSON stables et mocks explicitement étiquetés. Les modules appellent services internes sans HTTP interne. Aucun développeur ne modifie le module voisin sans accord.
+## Repli
+Si micro échoue, audio de test autorisé puis transcription fixture clairement annoncée ; si extension échoue, web responsive ; si audio rewind absent, timestamp transcript et PDF ; si PDR long, une mise à l'épreuve puis reveal et transfert. Si API indisponible, afficher état hors service, pas de faux résultat live.

@@ -1,0 +1,2 @@
+# PostgreSQL + pgvector — Dev2
+Créer extension vector, migrations Alembic, index FK et vecteurs selon dimension du modèle, seeds fictifs. Voir docs/DATABASE_SCHEMA.md. Dev1 et Dev3 proposent modèles ; Dev2 fusionne migrations.

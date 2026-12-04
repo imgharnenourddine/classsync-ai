@@ -1,0 +1,2 @@
+# Prompts
+Dev3 : créer prompts frame, invent, challenge, iterate, reveal, transfer, debrief. Récupérer contexte RAG avant scénario, masquer concept/solution canonique dans les premières réponses si possible ; ne pas nier que l'étudiant peut déjà connaître le nom. Challenge dépend de sa proposition. Reveal cite uniquement sources autorisées. Sortie structurée message, next_phase, assessment, sources, actions. Le serveur valide transition, limite et version.

@@ -1,0 +1,2 @@
+# Évaluation
+Tests : pas de reveal prématuré, alternative valable reconnue, hint court, reveal immédiat, transfert différent, sources honnêtes, sécurité. Comparer plus tard PDR à explication directe avec temps égal et tâches comparables ; pas de revendication d'efficacité.

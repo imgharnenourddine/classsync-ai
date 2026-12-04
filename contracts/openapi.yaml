@@ -1,0 +1,150 @@
+openapi: 3.0.3
+info:
+  title: ClassSync AI (contrat MVP partiel)
+  version: 0.1.0
+servers:
+  - url: http://localhost:8000/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /sessions/{id}/ask:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, client_request_id]
+              properties:
+                question: {type: string}
+                client_request_id: {type: string}
+                checkpoint_id: {type: string, format: uuid, nullable: true}
+      responses:
+        '200':
+          description: Réponse sourcée ou insuffisance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [question_id, status, answer, can_escalate]
+                properties:
+                  question_id: {type: string, format: uuid}
+                  status: {type: string, enum: [answered, insufficient_sources]}
+                  answer:
+                    type: object
+                    required: [text, citations]
+                    properties:
+                      text: {type: string}
+                      citations:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Citation'
+                  can_escalate: {type: boolean}
+  /sessions/{id}/breakpoints:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [timestamp_ms, reason]
+              properties:
+                timestamp_ms: {type: integer, minimum: 0}
+                reason: {type: string}
+                note: {type: string}
+                checkpoint_id: {type: string, format: uuid, nullable: true}
+      responses:
+        '201':
+          description: Breakpoint personnel créé
+  /sessions/{id}/pdr:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [concept]
+              properties:
+                concept: {type: string}
+                level: {type: string, enum: [beginner, intermediate, advanced]}
+                time_budget_seconds: {type: integer, minimum: 30}
+                checkpoint_id: {type: string, format: uuid, nullable: true}
+      responses:
+        '201':
+          description: État initial PDR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PDRState'
+  /pdr/{id}/respond:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, expected_version, client_request_id]
+              properties:
+                text: {type: string}
+                expected_version: {type: integer}
+                client_request_id: {type: string}
+      responses:
+        '200':
+          description: Tour suivant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PDRState'
+        '409':
+          description: Version obsolète
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    Citation:
+      type: object
+      required: [source_id, source_type, excerpt]
+      properties:
+        source_id: {type: string, format: uuid}
+        source_type: {type: string, enum: [transcript, resource, validated_answer]}
+        excerpt: {type: string}
+        page: {type: integer, nullable: true}
+        start_ms: {type: integer, nullable: true}
+        end_ms: {type: integer, nullable: true}
+    PDRState:
+      type: object
+      required: [id, phase, status, version, message, available_actions, sources]
+      properties:
+        id: {type: string, format: uuid}
+        phase: {type: string, enum: [frame, invent, challenge, iterate, reveal, transfer, debrief]}
+        status: {type: string, enum: [active, completed, cancelled]}
+        version: {type: integer}
+        message: {type: string}
+        available_actions:
+          type: array
+          items: {type: string}
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'

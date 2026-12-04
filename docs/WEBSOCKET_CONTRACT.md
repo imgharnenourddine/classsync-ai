@@ -1,0 +1,25 @@
+# Contrat temps réel
+WS /ws/sessions/{session_id} : abonné membre ; authentification via premier message {type:"auth",token:"..."} dans les 5 secondes, aucun flux avant validation. En production WSS ; ne pas mettre JWT dans URL/logs. Dev 1 possède transport/bus, Dev 2 fournit contrôle d'accès. Reconnexion : REST transcript?after_seq puis WS, dédupliquer seq/event_id ; resynchroniser checkpoints et états. ping/pong périodique.
+## Enveloppe serveur
+```json
+{"type":"transcript.final","event_id":"uuid","session_id":"uuid","occurred_at":"2026-12-05T09:00:00Z","data":{"id":"uuid","seq":12,"start_ms":20000,"end_ms":24000,"text":"Un VLAN ...","language":"fr"}}
+```
+| Type | Destinataires | data |
+|---|---|---|
+| session.started/session.ended | membres | status,started_at,ended_at |
+| transcript.partial | membres | seq,text,start_ms (éphémère) |
+| transcript.final | membres | id,seq,start_ms,end_ms,text,language |
+| transcript.corrected | membres | id,seq,text,version |
+| checkpoint.created/updated/deleted | membres | checkpoint ou id |
+| collective_difficulty.detected | professeur | concept_key,distinct_students,signal_count,recommendation |
+| escalation.created | professeur | escalation_id,question paraphrasée,concept |
+| escalation.resolved | étudiant concerné + professeur | escalation_id,question_id |
+| question.answered | étudiant concerné | question_id,status |
+| breakpoint.updated | étudiant concerné | id,status |
+| memory.updated | étudiant concerné | concept_key,status |
+| report.ready | professeur | report_id |
+| error | client concerné | code,message |
+## Capture séparée
+WS /ws/sessions/{session_id}/audio : professeur propriétaire uniquement, session live + consentement. Auth puis message {type:"audio.start",format:"pcm_s16le",sample_rate:24000,channels:1}. Frames binaires PCM, ordre conservé ; offset en ms basé sur nombre d'échantillons. Audio.stop texte clôture propre. Reconnexion démarre un nouveau flux avec offset communiqué par serveur ; éviter doublons. Ne jamais retransmettre audio brut aux étudiants via ce canal. Pas de persistance par défaut. Test réel de format et permissions avant démo.
+## Sécurité
+Filtrer à la publication ET à l'abonnement ; aucune question, PDR ou mémoire individuelle dans le broadcast classe. Fermer sur token expiré ou accès retiré. Un seul worker au MVP ; bus distribué plus tard.
