@@ -100,6 +100,185 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /sessions/{id}/transcript:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      parameters:
+        - {name: after_seq, in: query, schema: {type: integer, minimum: -1, default: -1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Segments finaux triés par séquence
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Transcript'}}
+                  total: {type: integer}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '403':
+          $ref: '#/components/responses/Error'
+  /transcript/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, minLength: 1, maxLength: 8000}
+      responses:
+        '200':
+          description: Segment corrigé et réindexé
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transcript'}
+        '403':
+          $ref: '#/components/responses/Error'
+    delete:
+      responses:
+        '204': {description: Segment et index supprimés}
+        '403':
+          $ref: '#/components/responses/Error'
+  /resources/{id}/reindex:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      responses:
+        '200':
+          description: PDF indexé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: {type: string, format: uuid}
+                  status: {type: string, enum: [ready]}
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+  /sources/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      responses:
+        '200':
+          description: Extrait et emplacement de la source autorisée
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Citation'
+                  - type: object
+                    required: [session_id, resource_id, validated_answer_id, audio_available]
+                    properties:
+                      session_id: {type: string, format: uuid, nullable: true}
+                      resource_id: {type: string, format: uuid, nullable: true}
+                      validated_answer_id: {type: string, format: uuid, nullable: true}
+                      audio_available: {type: boolean}
+        '404':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/questions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200': {description: Historique paginé privé}
+        '403':
+          $ref: '#/components/responses/Error'
+  /questions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      responses:
+        '200': {description: Question et réponse privées}
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      responses:
+        '204': {description: Question supprimée}
+        '404':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/checkpoints:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200': {description: Checkpoints paginés de la session}
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CheckpointFields'}
+      responses:
+        '201':
+          description: Checkpoint créé par le professeur
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Checkpoint'}
+        '403':
+          $ref: '#/components/responses/Error'
+  /checkpoints/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      responses:
+        '200':
+          description: Checkpoint de la session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Checkpoint'}
+        '403':
+          $ref: '#/components/responses/Error'
+    patch:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                concept: {type: string}
+                summary: {type: string}
+                start_ms: {type: integer, minimum: 0}
+                end_ms: {type: integer, minimum: 0}
+                source_chunk_ids: {type: array, items: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Checkpoint modifié par le professeur
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Checkpoint'}
+        '403':
+          $ref: '#/components/responses/Error'
+    delete:
+      responses:
+        '204': {description: Checkpoint supprimé par le professeur}
+        '403':
+          $ref: '#/components/responses/Error'
   /sessions/{id}/ask:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -222,6 +401,39 @@ components:
       required: true
       schema: {type: string, format: uuid}
   schemas:
+    Transcript:
+      type: object
+      required: [id, session_id, seq, start_ms, end_ms, text, language, version, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        session_id: {type: string, format: uuid}
+        seq: {type: integer}
+        start_ms: {type: integer}
+        end_ms: {type: integer}
+        text: {type: string}
+        language: {type: string, nullable: true}
+        version: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CheckpointFields:
+      type: object
+      required: [concept, summary, start_ms, end_ms, source_chunk_ids]
+      properties:
+        concept: {type: string, minLength: 1, maxLength: 120}
+        summary: {type: string, minLength: 1, maxLength: 1200}
+        start_ms: {type: integer, minimum: 0}
+        end_ms: {type: integer, minimum: 0}
+        source_chunk_ids: {type: array, maxItems: 64, items: {type: string, format: uuid}}
+    Checkpoint:
+      allOf:
+        - $ref: '#/components/schemas/CheckpointFields'
+        - type: object
+          required: [id, session_id, status, generated_by]
+          properties:
+            id: {type: string, format: uuid}
+            session_id: {type: string, format: uuid}
+            status: {type: string, enum: [draft, final]}
+            generated_by: {type: string, enum: [automatic, teacher]}
     Error:
       type: object
       required: [error]

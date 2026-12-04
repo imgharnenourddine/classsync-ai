@@ -23,3 +23,9 @@ WS /ws/sessions/{session_id} : abonné membre ; authentification via premier mes
 WS /ws/sessions/{session_id}/audio : professeur propriétaire uniquement, session live + consentement. Auth puis message {type:"audio.start",format:"pcm_s16le",sample_rate:24000,channels:1}. Frames binaires PCM, ordre conservé ; offset en ms basé sur nombre d'échantillons. Audio.stop texte clôture propre. Reconnexion démarre un nouveau flux avec offset communiqué par serveur ; éviter doublons. Ne jamais retransmettre audio brut aux étudiants via ce canal. Pas de persistance par défaut. Test réel de format et permissions avant démo.
 ## Sécurité
 Filtrer à la publication ET à l'abonnement ; aucune question, PDR ou mémoire individuelle dans le broadcast classe. Fermer sur token expiré ou accès retiré. Un seul worker au MVP ; bus distribué plus tard.
+
+L’accusé de réception du producteur est `{"type":"audio.started","offset_ms":0}`.
+Le backend traite des fenêtres PCM de trois secondes, avec un maximum de 32 Kio par frame.
+Pour arrêter, envoyer `{"type":"audio.stop"}` et attendre la fermeture normale.
+Une correction supprimée utilise `transcript.corrected` avec `deleted:true`, un texte vide
+et la version suivante. Les messages de contrôle `ping` et `pong` restent hors de l’enveloppe d’événement.
