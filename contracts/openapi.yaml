@@ -7,6 +7,99 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /health:
+    get:
+      security: []
+      responses:
+        '200':
+          description: PostgreSQL, utilisateurs et pgvector prêts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ok]}
+        '503':
+          $ref: '#/components/responses/Error'
+  /auth/register:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, display_name, role]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, format: password, minLength: 8, maxLength: 128}
+                display_name: {type: string, minLength: 1, maxLength: 120}
+                role: {type: string, enum: [student, teacher], description: Professeur en mode démo uniquement}
+      responses:
+        '201':
+          description: Utilisateur créé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /auth/login:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, format: password, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Jeton d’accès
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, user]
+                properties:
+                  access_token: {type: string}
+                  token_type: {type: string, enum: [bearer]}
+                  expires_in: {type: integer, description: Durée en secondes}
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /users/me:
+    get:
+      responses:
+        '200':
+          description: Utilisateur connecté
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /sessions/{id}/ask:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -110,6 +203,13 @@ paths:
         '409':
           description: Version obsolète
 components:
+  responses:
+    Error:
+      description: Erreur de la requête
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   securitySchemes:
     bearerAuth:
       type: http
@@ -122,6 +222,26 @@ components:
       required: true
       schema: {type: string, format: uuid}
   schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+    User:
+      type: object
+      required: [id, email, display_name, role, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        display_name: {type: string}
+        role: {type: string, enum: [student, teacher]}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
     Citation:
       type: object
       required: [source_id, source_type, excerpt]

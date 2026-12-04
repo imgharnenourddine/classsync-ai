@@ -47,7 +47,16 @@ Notation C/R/U/D = POST collection, GET collection+/{id}, PATCH /{id}, DELETE /{
 | POST /pdr/{id}/debrief | 3 | expected_version -> state+summary |
 | GET/DELETE /sessions/{id}/report | 2 | professeur ; lecture ou suppression |
 | POST /sessions/{id}/report/generate | 2 | professeur ; régénération |
-| GET /health | 2 | status sans secrets |
+| GET /health | 2 | public ; 200 avec `{"status":"ok"}` si PostgreSQL, les utilisateurs et pgvector sont prêts ; 503 sinon |
+## Socle d’authentification
+
+L’inscription répond 201, 409 pour une adresse déjà inscrite (sans distinction de casse)
+et 403 pour une inscription professeur hors mode démo. La connexion répond 200 avec
+un jeton Bearer et une durée en secondes, ou 401 pour des identifiants invalides.
+`GET /users/me` répond 200 avec `id,email,display_name,role,created_at,updated_at`,
+ou 401 si les identifiants Bearer sont absents, invalides ou expirés.
+Les routes d’inscription, de connexion et de santé sont publiques.
+
 ## Exemples de contrat
 POST /sessions/{id}/ask
 ```json
