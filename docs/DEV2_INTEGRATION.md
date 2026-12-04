@@ -1,5 +1,9 @@
 # Developer 2 business backend
 
+The [backend integration review](BACKEND_INTEGRATION_REVIEW.md) covers migration
+`0003_event_sequence`, updated API schemas and the latest networking test through the
+audio WebSocket.
+
 The shared FastAPI application now registers Dev 1's routes with database-backed membership, private storage, analytics and answer validation. PostgreSQL migrations include Dev 1 and Dev 2 models on the same metadata. The production application uses the configured OpenAI provider. A missing provider returns an explicit service error for AI operations while classroom, authentication and other independent operations remain available.
 
 ## Coverage

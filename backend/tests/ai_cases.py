@@ -104,7 +104,7 @@ class SyntheticBusiness:
         self.pdf = pdf_document()
         self.signals = []
 
-    def lecture(self, db, session_id, user, *, teacher=False):
+    def lecture(self, db, session_id, user, *, teacher=False, lock=False):
         lecture = {self.current.id: self.current, self.other.id: self.other}.get(session_id)
         if not lecture:
             raise APIError(404, "not_found", "Lecture unavailable")

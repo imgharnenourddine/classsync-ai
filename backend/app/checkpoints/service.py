@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -97,7 +98,14 @@ class Detector:
     min_ms: int = 4500
     pending: dict[UUID, Candidate] = field(default_factory=dict)
 
-    def observe(self, db: Session, lecture: Lecture, seq: int) -> list[tuple[str, Checkpoint]]:
+    def observe(
+        self,
+        db: Session,
+        lecture: Lecture,
+        seq: int,
+        *,
+        before_write: Callable[[], None] | None = None,
+    ) -> list[tuple[str, Checkpoint]]:
         if (seq + 1) % self.window_size:
             return []
         pairs = db.execute(
@@ -128,6 +136,8 @@ class Detector:
         if not name:
             self.pending.pop(lecture.id, None)
             return []
+        if before_write is not None:
+            before_write()
         ids = [source_id for _, source_id in pairs]
         active = db.scalar(
             select(Checkpoint)

@@ -13,6 +13,7 @@ from app.checkpoints.service import (
     CheckpointRead,
     validate_sources,
 )
+from app.core.business import Page
 from app.core.database import DbSession
 from app.core.dependencies import CurrentUser
 from app.core.errors import APIError
@@ -38,7 +39,7 @@ def authorized(db, id, user, ai, *, teacher=False):
     return row, ai.business.lecture(db, row.session_id, user, teacher=teacher)
 
 
-@router.get("/sessions/{id}/checkpoints")
+@router.get("/sessions/{id}/checkpoints", response_model=Page[CheckpointRead])
 def list_checkpoints(
     id: UUID,
     db: DbSession,

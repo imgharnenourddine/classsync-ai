@@ -1,26 +1,33 @@
 from uuid import UUID
 
 from anyio.from_thread import run
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import func, select
 
 from app.agents.integration import AI
+from app.core.business import Page
 from app.core.database import DbSession
 from app.core.dependencies import CurrentUser
 from app.core.errors import APIError
+from app.core.schemas import ErrorResponse
 from app.qa.models import Question
-from app.qa.service import AskRequest, AskResult, ask, question_result
+from app.qa.service import AskRequest, AskResult, QuestionRead, ask, question_result
 from app.users.models import UserRole
 from app.websocket.dispatcher import Event
 
 router = APIRouter(tags=["questions"])
 
 
-@router.post("/sessions/{id}/ask", response_model=AskResult)
-def ask_question(id: UUID, request: AskRequest, db: DbSession, user: CurrentUser, ai: AI):
+@router.post(
+    "/sessions/{id}/ask", response_model=AskResult, responses={429: {"model": ErrorResponse}}
+)
+def ask_question(
+    id: UUID, request: AskRequest, db: DbSession, user: CurrentUser, ai: AI, transport: Request
+):
     if user.role != UserRole.STUDENT:
         raise APIError(403, "forbidden", "Only students can ask a private question.")
     lecture = ai.business.lecture(db, id, user)
+    transport.app.state.ask_throttle.check(str(user.id))
     result, is_new = ask(db, ai.retrieval, lecture, user, request)
     db.commit()
     if is_new:
@@ -36,7 +43,7 @@ def ask_question(id: UUID, request: AskRequest, db: DbSession, user: CurrentUser
     return result
 
 
-@router.get("/sessions/{id}/questions")
+@router.get("/sessions/{id}/questions", response_model=Page[QuestionRead])
 def list_questions(
     id: UUID,
     db: DbSession,
@@ -70,7 +77,7 @@ def owned_question(db, id, user, ai, *, lock=False):
     return row
 
 
-@router.get("/questions/{id}")
+@router.get("/questions/{id}", response_model=QuestionRead)
 def get_question(id: UUID, db: DbSession, user: CurrentUser, ai: AI):
     row = owned_question(db, id, user, ai)
     return {"question": row.text, **question_result(db, row).model_dump(mode="json")}

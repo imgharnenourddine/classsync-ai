@@ -8,6 +8,7 @@ from sqlalchemy import any_, func, select
 
 from app.agents.integration import AI
 from app.checkpoints.models import Checkpoint
+from app.core.business import Page
 from app.core.database import DbSession
 from app.core.dependencies import CurrentUser
 from app.core.errors import APIError
@@ -37,7 +38,7 @@ class Correction(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
 
 
-@router.get("/sessions/{id}/transcript")
+@router.get("/sessions/{id}/transcript", response_model=Page[TranscriptRead])
 def list_transcript(
     id: UUID,
     db: DbSession,

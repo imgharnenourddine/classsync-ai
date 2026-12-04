@@ -29,3 +29,6 @@ Le backend traite des fenêtres PCM de trois secondes, avec un maximum de 32 Kio
 Pour arrêter, envoyer `{"type":"audio.stop"}` et attendre la fermeture normale.
 Une correction supprimée utilise `transcript.corrected` avec `deleted:true`, un texte vide
 et la version suivante. Les messages de contrôle `ping` et `pong` restent hors de l’enveloppe d’événement.
+
+Pour une même clôture de session, la file métier publie `session.ended` avant
+`report.ready`, même si leurs horodatages sont identiques.

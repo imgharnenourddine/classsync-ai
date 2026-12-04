@@ -36,9 +36,15 @@ class Business(Protocol):
     """Dev 2 adapter. Every lookup must use the shared session and real permissions."""
 
     def lecture(
-        self, db: Session, session_id: UUID, user: User, *, teacher: bool = False
+        self,
+        db: Session,
+        session_id: UUID,
+        user: User,
+        *,
+        teacher: bool = False,
+        lock: bool = False,
     ) -> Lecture:
-        """Return authorized session or raise APIError (including for revoked access)."""
+        """Return an authorized session. With lock=True, serialize against lifecycle writes."""
         ...
 
     def require_class(

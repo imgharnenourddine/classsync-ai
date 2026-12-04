@@ -5,19 +5,16 @@ from uuid import UUID, uuid4
 
 import pytest
 import yaml
-from ai_cases import SyntheticProvider, pdf_document, register
+from ai_cases import SyntheticProvider, auth, pdf_document, register, start_audio
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.agents.provider import Transcription
 from app.analytics.service import record_signal
-from app.checkpoints.models import Checkpoint
 from app.core.jobs import dispatch_pending, process_index_jobs
 from app.learning_memory.service import record_evidence
 from app.main import create_app
 from app.rag.models import SourceChunk
-from app.transcription.service import ingest_final_segment
-from app.users.models import User
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED = json.loads((ROOT / "database" / "seeds" / "networking.json").read_text())
@@ -197,36 +194,39 @@ def test_networking_demo_q_and_a_escalation_learning_and_reports(demo):
     client, call, classroom, _, (teacher, outsider_teacher, s1, s2, s3) = demo
     class_id = classroom["id"]
     session_id = draft(call, class_id)["id"]
+    app = client.app
+    upload = check(
+        call(
+            "POST",
+            f"/classes/{class_id}/resources",
+            files={"file": ("synthetic.pdf", pdf_document(), "application/pdf")},
+            data={"title": "VLAN et DNS"},
+        ),
+        201,
+    )
+    assert upload["status"] == "pending"
+    assert process_index_jobs(app)
+    assert check(call("GET", f"/resources/{upload['id']}", s1))["status"] == "ready"
+
     start(call, session_id)
     uid = UUID(session_id)
-    app = client.app
-    with app.state.session_factory.begin() as db:
-        owner = db.get(User, UUID(teacher[0]))
-        lecture = app.state.ai.business.lecture(db, uid, owner, teacher=True)
-        transcript, _ = ingest_final_segment(
-            db,
-            app.state.ai.retrieval,
-            lecture,
-            0,
-            0,
-            3000,
-            Transcription(SEED["lecture_text"], "fr"),
-        )
-        trusted_source = db.scalar(
-            select(SourceChunk).where(SourceChunk.transcript_id == transcript.id)
-        )
-        db.add(
-            Checkpoint(
-                session_id=uid,
-                concept="VLAN",
-                summary="Domaines de diffusion",
-                start_ms=0,
-                end_ms=3000,
-                status="draft",
-                generated_by="automatic",
-                source_chunk_ids=[trusted_source.id],
-            )
-        )
+    with client.websocket_connect(f"/ws/sessions/{session_id}/audio") as audio:
+        auth(audio, teacher[1])
+        assert start_audio(audio) == {"type": "audio.started", "offset_ms": 0}
+        for _ in range(3):
+            for _ in range(5):
+                audio.send_bytes(bytes(28800))
+        audio.send_json({"type": "audio.stop"})
+        assert audio.receive()["code"] == 1000
+    transcript = check(call("GET", f"/sessions/{session_id}/transcript", s1))
+    assert transcript["total"] == 3
+    assert [(item["start_ms"], item["end_ms"]) for item in transcript["items"]] == [
+        (0, 3000),
+        (3000, 6000),
+        (6000, 9000),
+    ]
+    checkpoints = check(call("GET", f"/sessions/{session_id}/checkpoints", s1))
+    assert checkpoints["total"] == 1 and checkpoints["items"][0]["generated_by"] == "automatic"
     marker_path = f"/sessions/{session_id}/breakpoints"
     assert (
         call(
@@ -267,6 +267,16 @@ def test_networking_demo_q_and_a_escalation_learning_and_reports(demo):
 
     grounded = ask(s1, SEED["student_question"], "question-a")
     assert grounded["status"] == "answered" and grounded["answer"]["citations"]
+    citations = grounded["answer"]["citations"]
+    assert {"resource", "transcript"} <= {item["source_type"] for item in citations}
+    citation = next(item for item in citations if item["source_type"] == "transcript")
+    rewind = check(call("GET", f"/sources/{citation['source_id']}", s1))
+    assert (rewind["excerpt"], rewind["start_ms"], rewind["end_ms"]) == (
+        citation["excerpt"],
+        citation["start_ms"],
+        citation["end_ms"],
+    )
+    assert call("GET", f"/sources/{citation['source_id']}", s3).status_code == 404
     assert ask(s1, SEED["student_question"], "question-a") == grounded
     dashboard = f"/sessions/{session_id}/analytics"
     assert check(call("GET", dashboard))["groups"] == []
@@ -342,14 +352,14 @@ def test_networking_demo_q_and_a_escalation_learning_and_reports(demo):
     report_path = f"/sessions/{session_id}/report"
     report = check(call("GET", report_path))
     aggregate = report["aggregate_json"]
-    assert aggregate["transcript_segments"] == aggregate["checkpoints"] == 1
+    assert aggregate["transcript_segments"] == 3 and aggregate["checkpoints"] == 1
     assert aggregate["escalations"]["resolved"] == 1
     assert aggregate["participating_students"] is None
     assert aggregate["pdr_outcomes"] == {"transfer_passed": 2}
     assert SEED["private_note"] not in str(aggregate) and "vendredi" not in str(aggregate)
     assert call("GET", report_path, s1).status_code == 403
     assert check(call("POST", report_path + "/generate"))["id"] == report["id"]
-    assert check(call("GET", f"/sessions/{session_id}/transcript", s1))["total"] == 1
+    assert check(call("GET", f"/sessions/{session_id}/transcript", s1))["total"] == 3
     check(call("DELETE", f"/checkpoints/{marker['checkpoint_id']}"), 204)
     assert check(call("GET", f"/breakpoints/{marker['id']}", s1))["checkpoint_id"] is None
     check(call("DELETE", f"/breakpoints/{marker['id']}", s1), 204)
@@ -460,3 +470,49 @@ def test_semantic_grouping_and_minimum_group_size(demo):
 
     with client.app.state.session_factory() as db:
         assert analytics(db, UUID(id), threshold=2, min_group_size=3).groups == []
+
+
+def test_question_rate_limit_is_private_and_precedes_provider(demo):
+    client, call, classroom, _, (_, _, s1, s2, _) = demo
+    session = draft(call, classroom["id"])["id"]
+    path = f"/sessions/{session}/ask"
+    body = {"client_request_id": "rate", "question": "What is VLAN?"}
+    for _ in range(12):
+        client.app.state.ask_throttle.check(s1[0])
+    response = call("POST", path, s1, json=body)
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "60"
+    assert response.json()["error"]["code"] == "rate_limit"
+    assert client.app.state.ai.provider.calls == 0
+    assert check(call("POST", path, s2, json=body))["status"] == "insufficient_sources"
+
+
+def test_audio_writes_require_live_session_in_the_writing_transaction(demo):
+    from types import SimpleNamespace
+
+    from app.core.errors import APIError
+    from app.websocket.router import persist, reserve
+
+    client, call, classroom, _, (teacher, _, s1, _, _) = demo
+    session = draft(call, classroom["id"])["id"]
+    start(call, session)
+    ws = SimpleNamespace(app=client.app)
+    _, (seq, start_ms, end_ms) = reserve(ws, UUID(session), teacher[1], 24000)
+    check(call("POST", f"/sessions/{session}/stop"))
+    with pytest.raises(APIError, match="Audio capture requires") as error:
+        persist(
+            ws,
+            client.app.state.ai,
+            UUID(session),
+            teacher[1],
+            seq,
+            start_ms,
+            end_ms,
+            Transcription("Late result."),
+        )
+    assert error.value.status_code == 403
+    assert check(call("GET", f"/sessions/{session}/transcript", s1))["total"] == 0
+    assert (
+        check(call("GET", f"/sessions/{session}/report"))["aggregate_json"]["transcript_segments"]
+        == 0
+    )

@@ -176,10 +176,56 @@ def test_migration_and_vector(test_url: URL):
             connection.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
         with engine.connect() as connection:
             config.attributes["connection"] = connection
+            command.upgrade(config, "0002_business")
+        user_id, class_id, lecture_id, event_id = [uuid4() for _ in range(4)]
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO users (id,email,password_hash,display_name,role) "
+                    "VALUES (:id,'migration-fixture@example.com','unused-fixture-hash','Synthetic','teacher')"
+                ),
+                {"id": user_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO classrooms (id,teacher_id,name,description,join_code) "
+                    "VALUES (:id,:teacher,'Synthetic','', 'migration-fixture')"
+                ),
+                {"id": class_id, "teacher": user_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO lecture_sessions (id,class_id,title,status,audio_retained) "
+                    "VALUES (:id,:class_id,'Synthetic','draft',false)"
+                ),
+                {"id": lecture_id, "class_id": class_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO business_events (id,session_id,type,audience,payload) "
+                    "VALUES (:id,:lecture,'session.started','member','{}')"
+                ),
+                {"id": event_id, "lecture": lecture_id},
+            )
+        with engine.connect() as connection:
+            config.attributes["connection"] = connection
             command.upgrade(config, "head")
         with engine.connect() as connection:
             assert inspect(connection).has_table("users", schema=schema)
-            assert connection.scalar(text("SELECT '[1,0]'::vector <-> '[1,0]'::vector")) == 0
+            vector = "[1," + ",".join(["0"] * 1535) + "]"
+            assert (
+                connection.scalar(
+                    text("SELECT CAST(:v AS vector(1536)) <-> CAST(:v AS vector(1536))"),
+                    {"v": vector},
+                )
+                == 0
+            )
+            assert (
+                connection.scalar(
+                    text("SELECT sequence FROM business_events WHERE id = :id"), {"id": event_id}
+                )
+                > 0
+            )
         with engine.connect() as connection:
             config.attributes["connection"] = connection
             command.check(config)

@@ -49,6 +49,8 @@ def ingest_final_segment(
     start_ms: int,
     end_ms: int,
     result: Transcription,
+    *,
+    index: bool = True,
 ) -> tuple[TranscriptChunk, bool]:
     text = result.text.strip()
     if not 0 <= start_ms <= end_ms or seq < 0 or not text or len(text) > 8000:
@@ -78,7 +80,8 @@ def ingest_final_segment(
             )
         )
         return existing, False
-    retry_unindexed(db, retrieval, lecture, limit=4)
+    if index:
+        retry_unindexed(db, retrieval, lecture, limit=4)
     return chunk, True
 
 

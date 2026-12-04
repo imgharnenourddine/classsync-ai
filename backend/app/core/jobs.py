@@ -79,14 +79,7 @@ def process_index_jobs(app) -> bool:
 def pending_events(app):
     with app.state.session_factory() as db:
         settings = app.state.settings
-        rows = db.scalars(
-            select(BusinessEvent)
-            .order_by(
-                BusinessEvent.created_at,
-                BusinessEvent.id,
-            )
-            .limit(32)
-        ).all()
+        rows = db.scalars(select(BusinessEvent).order_by(BusinessEvent.sequence).limit(32)).all()
         results = []
         for row in rows:
             payload = row.payload

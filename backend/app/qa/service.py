@@ -1,4 +1,5 @@
 import hashlib
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,9 +30,13 @@ class AnswerBody(BaseModel):
 
 class AskResult(BaseModel):
     question_id: UUID
-    status: str
+    status: Literal["answered", "insufficient_sources"]
     answer: AnswerBody
     can_escalate: bool
+
+
+class QuestionRead(AskResult):
+    question: str
 
 
 def question_result(db: Session, question: Question) -> AskResult:

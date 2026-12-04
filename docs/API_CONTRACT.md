@@ -63,6 +63,7 @@ Les routes d’inscription, de connexion et de santé sont publiques.
 - `POST /classes/join` est idempotent. La révocation par le professeur bloque l’accès et la réutilisation du code par cet étudiant.
 - L’envoi d’un PDF répond 201 avec `status: pending`. Consulter la ressource pour suivre `indexing`, `ready` ou `failed`.
 - Une escalade résolue indique séparément `index_status`. Un professeur peut remettre en attente un index en échec en renvoyant sa réponse à l’identique.
+- `POST /sessions/{id}/ask` renvoie 429 avec `Retry-After: 60` après 12 demandes par étudiant et par minute sur le worker du MVP.
 - Un rapport s’appuie sur les données agrégées persistées. Une présence non mesurée est représentée par `null`.
 
 ## Exemples de contrat

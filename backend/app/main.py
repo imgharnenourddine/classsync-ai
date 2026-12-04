@@ -18,7 +18,7 @@ from app.core.config import Settings, parse_database_url
 from app.core.database import DbSession, database_ready, make_engine
 from app.core.errors import database_unavailable, install_error_handlers
 from app.core.jobs import run_jobs
-from app.core.limits import AuthThrottle
+from app.core.limits import MinuteThrottle
 from app.core.schemas import ErrorResponse, HealthResponse
 from app.enrollments.router import router as enrollments_router
 from app.escalation.router import router as escalation_router
@@ -93,7 +93,8 @@ def create_app(
     app.state.settings = settings
     app.state.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     app.state.resource_storage = storage
-    app.state.auth_throttle = AuthThrottle()
+    app.state.auth_throttle = MinuteThrottle(30)
+    app.state.ask_throttle = MinuteThrottle(12)
     install_error_handlers(app)
     app.add_middleware(BodyLimit)
     app.add_middleware(

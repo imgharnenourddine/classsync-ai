@@ -11,7 +11,12 @@ from app.checkpoints.service import CheckpointRead
 from app.core.dependencies import require_user_from_token
 from app.core.errors import APIError
 from app.transcription.router import TranscriptRead
-from app.transcription.service import AudioCursor, claim_window, ingest_final_segment
+from app.transcription.service import (
+    AudioCursor,
+    claim_window,
+    ingest_final_segment,
+    retry_unindexed,
+)
 from app.users.models import UserRole
 from app.websocket.dispatcher import Event
 
@@ -53,13 +58,17 @@ async def first_token(ws: WebSocket) -> str:
 
 def authorize(ws: WebSocket, session_id: UUID, token: str, *, teacher=False, audio=False):
     with ws.app.state.session_factory() as db:
-        user = require_user_from_token(token, db, ws.app.state.settings)
-        if teacher and user.role != UserRole.TEACHER:
-            raise APIError(403, "forbidden", "Teacher access is required.")
-        lecture = get_ai(ws).business.lecture(db, session_id, user, teacher=teacher)
-        if audio and (not lecture.live or not lecture.consent):
-            raise APIError(403, "forbidden", "Audio capture requires a live session and consent.")
-        return user.id, lecture
+        return authorize_session(ws, db, session_id, token, teacher=teacher, audio=audio)
+
+
+def authorize_session(ws, db, session_id, token, *, teacher=False, audio=False, lock=False):
+    user = require_user_from_token(token, db, ws.app.state.settings)
+    if teacher and user.role != UserRole.TEACHER:
+        raise APIError(403, "forbidden", "Teacher access is required.")
+    lecture = get_ai(ws).business.lecture(db, session_id, user, teacher=teacher, lock=lock)
+    if audio and (not lecture.live or not lecture.consent):
+        raise APIError(403, "forbidden", "Audio capture requires a live session and consent.")
+    return user.id, lecture
 
 
 async def error_close(ws: WebSocket, session_id: UUID, error: APIError) -> None:
@@ -152,32 +161,47 @@ def offset(ws, session_id):
         return cursor.next_sample * 1000 // 24000 if cursor else 0
 
 
-def reserve(ws, session_id, samples):
+def reserve(ws, session_id, token, samples):
     with ws.app.state.session_factory.begin() as db:
-        return claim_window(db, session_id, samples)
+        _, lecture = authorize_session(
+            ws, db, session_id, token, teacher=True, audio=True, lock=True
+        )
+        return lecture, claim_window(db, session_id, samples)
 
 
-def persist(ws, ai, lecture, seq, start, end, result):
+def persist(ws, ai, session_id, token, seq, start, end, result):
     with ws.app.state.session_factory.begin() as db:
-        row, created = ingest_final_segment(db, ai.retrieval, lecture, seq, start, end, result)
+        _, lecture = authorize_session(
+            ws, db, session_id, token, teacher=True, audio=True, lock=True
+        )
+        row, created = ingest_final_segment(
+            db, ai.retrieval, lecture, seq, start, end, result, index=False
+        )
         return TranscriptRead.model_validate(row).model_dump(mode="json"), created
 
 
-def update_checkpoints(ws, ai, lecture, seq):
+def update_checkpoints(ws, ai, lecture, token, seq):
     with ws.app.state.session_factory.begin() as db:
+        retry_unindexed(db, ai.retrieval, lecture)
+    with ws.app.state.session_factory.begin() as db:
+
+        def ensure_live():
+            authorize_session(ws, db, lecture.id, token, teacher=True, audio=True, lock=True)
+
         return [
             Event(
                 type=key,
                 session_id=lecture.id,
                 data=CheckpointRead.model_validate(row).model_dump(mode="json"),
             )
-            for key, row in ai.detector.observe(db, lecture, seq)
+            for key, row in ai.detector.observe(db, lecture, seq, before_write=ensure_live)
         ]
 
 
 async def audio_window(ws, ai, session_id, token, pcm):
-    _, lecture = await run_in_threadpool(authorize, ws, session_id, token, teacher=True, audio=True)
-    seq, start, end = await run_in_threadpool(reserve, ws, session_id, len(pcm) // 2)
+    lecture, (seq, start, end) = await run_in_threadpool(
+        reserve, ws, session_id, token, len(pcm) // 2
+    )
     if len(pcm) < MIN_BYTES:
         return
     partial = ""
@@ -195,16 +219,19 @@ async def audio_window(ws, ai, session_id, token, pcm):
         )
 
     result = await ai.provider.transcribe(pcm, on_delta)
-    await run_in_threadpool(authorize, ws, session_id, token, teacher=True, audio=True)
     if not result.text.strip():
         return
-    payload, created = await run_in_threadpool(persist, ws, ai, lecture, seq, start, end, result)
+    payload, created = await run_in_threadpool(
+        persist, ws, ai, session_id, token, seq, start, end, result
+    )
     if created:
         await ai.events.publish_session(
             Event(type="transcript.final", session_id=session_id, data=payload)
         )
         try:
-            checkpoint_events = await run_in_threadpool(update_checkpoints, ws, ai, lecture, seq)
+            checkpoint_events = await run_in_threadpool(
+                update_checkpoints, ws, ai, lecture, token, seq
+            )
         except APIError:
             logger.warning("Automatic checkpoint generation failed")
         else:

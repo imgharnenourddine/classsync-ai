@@ -50,8 +50,10 @@ class BusinessAdapter:
         self.settings = settings
         self.provider = provider
 
-    def lecture(self, db: Session, session_id: UUID, user: User, *, teacher=False) -> Lecture:
-        row = get_session(db, session_id, user, teacher=teacher)
+    def lecture(
+        self, db: Session, session_id: UUID, user: User, *, teacher=False, lock=False
+    ) -> Lecture:
+        row = get_session(db, session_id, user, teacher=teacher, lock=lock)
         return Lecture(
             row.id,
             row.class_id,
