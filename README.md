@@ -2,6 +2,10 @@
 
 Copilote pédagogique en temps réel pour Google Meet — Codex AI Hackathon, ENSA Berrechid.
 
+
+
+
+ 
 **Statut : spécifications initiales à implémenter, pas une application fonctionnelle.**
 
 ## Vision
