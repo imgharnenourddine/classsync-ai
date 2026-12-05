@@ -73,8 +73,11 @@ function TranscriptPassage({ id, group, canEdit, jump, savedOffsets, onSaved }: 
     <span className="font-mono text-sm text-muted-foreground">{clock(group.start_ms)}</span>
     <div className="min-w-0 space-y-2">
       <p className="whitespace-pre-wrap break-words leading-relaxed">
-        {group.rows.map((row, index) => <span data-offset={row.start_ms} key={row.seq}>{index > 0 && " "}{row.text}{canEdit && <EditSegment row={row} compact />}</span>)}
+        {group.rows.map((row, index) => <span data-offset={row.start_ms} key={row.seq}>{index > 0 && " "}{row.text}</span>)}
       </p>
+      {canEdit && <div className="flex flex-wrap items-center gap-1">
+        {group.rows.map((row) => <EditSegment key={row.seq} row={row} compact />)}
+      </div>}
       {savedOffsets && <TranscriptBookmark id={id} offset={group.start_ms} initiallySaved={savedOffsets.has(group.start_ms)} onSaved={onSaved} />}
     </div>
   </li>;
