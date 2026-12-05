@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActionForm, fieldClass, LoadStatus, panelClass } from "@/components/action-form";
-import { BookOpenText } from "lucide-react";
+import { Bookmark, BookmarkCheck, BookOpenText } from "lucide-react";
 import { Popup } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/session";
@@ -39,6 +39,45 @@ export function BookmarkButton({ id, offset, checkpointId, onSaved }: {
       {saved !== undefined && <p role="status" className="text-sm text-muted-foreground">Saved privately at {timestamp(saved)}.</p>}
     </div>
   );
+}
+
+export function TranscriptBookmark({ id, offset, initiallySaved = false, onSaved }: {
+  id: string;
+  offset: number;
+  initiallySaved?: boolean;
+  onSaved?: () => void;
+}) {
+  const { api } = useSession();
+  const [saved, setSaved] = useState(initiallySaved);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => setSaved(initiallySaved), [initiallySaved]);
+  async function save() {
+    if (saved || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      await api.post(`/sessions/${id}/breakpoints`, {
+        timestamp_ms: offset,
+        reason: "not_understood",
+        checkpoint_id: null,
+      });
+      setSaved(true);
+      onSaved?.();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save this moment.");
+    } finally {
+      setPending(false);
+    }
+  }
+  const label = saved ? `Saved for review at ${timestamp(offset)}` : `Mark ${timestamp(offset)} for review`;
+  return <span className="inline-flex flex-wrap items-center gap-2">
+    <Button size="small" variant={saved ? "outline" : "ghost"} className="min-h-8 px-2 text-xs" aria-label={label} title={label} disabled={saved || pending} onClick={() => void save()}>
+      {saved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+      {pending ? "Saving…" : saved ? "Saved" : "Mark"}
+    </Button>
+    {error && <span className="text-xs text-destructive" role="alert">{error}</span>}
+  </span>;
 }
 
 export function CitationDetails({ citation, onJump, sessionId }: { citation: Citation; onJump?: (offset: number) => void; sessionId?: string }) {

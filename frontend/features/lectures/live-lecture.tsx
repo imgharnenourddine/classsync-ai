@@ -16,7 +16,7 @@ import { LectureChat } from "./lecture-chat";
 import { LectureRecap } from "./lecture-recap";
 import { TeacherTools } from "./teacher-tools";
 import { CheckpointTimeline } from "./checkpoint-timeline";
-import { EditSegment } from "./transcript-edit";
+import { TranscriptFeed } from "./transcript-feed";
 
 function clock(ms: number) {
   const seconds = Math.floor(ms / 1000);
@@ -194,18 +194,7 @@ export function LiveLecture({ id }: { id: string }) {
             <div><Captions className="mx-auto mb-2 text-primary" size={24} /><p className="font-semibold">Waiting for transcript</p>
               <p className="mt-1 text-sm text-muted-foreground">{lecture.status === "completed" ? "This lecture has no saved transcript segments." : "The teacher’s words will appear here once transcription starts."}</p></div>
           </div>}
-          <ol ref={transcriptBox} className="max-h-[55vh] divide-y overflow-auto" aria-label="Transcript segments">
-            {rows.map((row) => <li key={row.seq} data-offset={row.start_ms} className={`grid grid-cols-[3.25rem_minmax(0,1fr)] gap-2 py-3 ${jump === row.start_ms ? "bg-accent" : ""}`}>
-              <span className="font-mono text-sm text-muted-foreground">{clock(row.start_ms)}</span>
-              <div className="min-w-0 space-y-2"><p className="whitespace-pre-wrap break-words">{row.text}</p>
-                {canEdit && connection === "Connected" && <EditSegment row={row} />}
-              </div>
-            </li>)}
-            {partial && <li className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-2 py-3 text-muted-foreground">
-              <span className="font-mono text-sm">{clock(partial.start_ms)}</span>
-              <p className="break-words italic">{partial.text}</p>
-            </li>}
-          </ol>
+          <TranscriptFeed id={id} role={user?.role} rows={rows} partial={partial} jump={jump} listRef={transcriptBox} />
         </section>
         <CheckpointTimeline id={id} checkpoints={state.checkpoints} onJump={jumpTo}
           canSave={user?.role === "student" && !lecture.archived_at}

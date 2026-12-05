@@ -7,6 +7,23 @@ export type TranscriptState = {
   partial?: Pick<Transcript, "seq" | "text" | "start_ms">;
 };
 
+export type TranscriptGroup = { start_ms: number; end_ms: number; rows: Transcript[] };
+
+/** Present adjacent three-second provider windows as one readable passage. */
+export function groupTranscriptRows(rows: Transcript[], maxGapMs = 1500): TranscriptGroup[] {
+  const groups: TranscriptGroup[] = [];
+  for (const row of [...rows].sort((a, b) => a.seq - b.seq)) {
+    const previous = groups.at(-1);
+    if (previous && row.start_ms - previous.end_ms <= maxGapMs) {
+      previous.rows.push(row);
+      previous.end_ms = Math.max(previous.end_ms, row.end_ms);
+    } else {
+      groups.push({ start_ms: row.start_ms, end_ms: row.end_ms, rows: [row] });
+    }
+  }
+  return groups;
+}
+
 export function emptyTranscript(): TranscriptState {
   return { rows: {}, corrections: {} };
 }
