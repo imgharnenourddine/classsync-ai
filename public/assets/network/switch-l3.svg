@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <g stroke="#A5B4FC" stroke-width="3" stroke-linejoin="round">
+    <path d="M40 140 L128 96 L216 140 L128 184 Z" fill="#15152E" fill-opacity="0.9"/>
+    <path d="M40 140 L40 168 L128 212 L128 184 Z" fill="#101028" fill-opacity="0.95"/>
+    <path d="M216 140 L216 168 L128 212 L128 184 Z" fill="#0C0C22"/>
+    <path d="M64 138 L128 106 L192 138 L128 170 Z" fill="#1C1C3D"/>
+    <text x="128" y="148" text-anchor="middle" fill="#C7D2FE" font-family="ui-sans-serif,system-ui,sans-serif" font-size="22" font-weight="700" stroke="none">L3</text>
+    <g fill="#101028">
+      <rect x="70" y="156" width="16" height="9" rx="1"/>
+      <rect x="96" y="166" width="16" height="9" rx="1"/>
+      <rect x="120" y="172" width="16" height="9" rx="1"/>
+      <rect x="144" y="166" width="16" height="9" rx="1"/>
+      <rect x="170" y="156" width="16" height="9" rx="1"/>
+    </g>
+  </g>
+</svg>
