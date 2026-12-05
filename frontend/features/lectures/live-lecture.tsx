@@ -194,8 +194,7 @@ export function LiveLecture({ id }: { id: string }) {
             <div><Captions className="mx-auto mb-2 text-primary" size={24} /><p className="font-semibold">Waiting for transcript</p>
               <p className="mt-1 text-sm text-muted-foreground">{lecture.status === "completed" ? "This lecture has no saved transcript segments." : "The teacher’s words will appear here once transcription starts."}</p></div>
           </div>}
-          <TranscriptFeed id={id} role={user?.role} rows={rows} partial={partial} canEdit={canEdit}
-            connected={connection === "Connected"} jump={jump} listRef={transcriptBox} />
+          <TranscriptFeed id={id} role={user?.role} rows={rows} partial={partial} jump={jump} listRef={transcriptBox} />
         </section>
         <CheckpointTimeline id={id} checkpoints={state.checkpoints} onJump={jumpTo}
           canSave={user?.role === "student" && !lecture.archived_at}

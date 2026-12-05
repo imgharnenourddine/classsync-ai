@@ -70,10 +70,11 @@ export function TranscriptBookmark({ id, offset, initiallySaved = false, onSaved
       setPending(false);
     }
   }
+  const label = saved ? `Saved for review at ${timestamp(offset)}` : `Mark ${timestamp(offset)} for review`;
   return <span className="inline-flex flex-wrap items-center gap-2">
-    <Button size="small" variant={saved ? "outline" : "ghost"} className="min-h-8 px-2 text-xs" disabled={saved || pending} onClick={() => void save()}>
+    <Button size="small" variant={saved ? "outline" : "ghost"} className="min-h-8 px-2 text-xs" aria-label={label} title={label} disabled={saved || pending} onClick={() => void save()}>
       {saved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
-      {pending ? "Saving…" : saved ? `Saved at ${timestamp(offset)}` : `Mark ${timestamp(offset)} for review`}
+      {pending ? "Saving…" : saved ? "Saved" : "Mark"}
     </Button>
     {error && <span className="text-xs text-destructive" role="alert">{error}</span>}
   </span>;

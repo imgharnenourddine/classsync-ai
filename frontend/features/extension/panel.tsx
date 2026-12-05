@@ -66,7 +66,7 @@ function PanelLecture({ id, back }: { id: string; back: () => void }) {
             </div>
             {rows.length === 0 && !partial && <p className="text-sm text-muted-foreground">No transcript segments yet.</p>}
             <TranscriptFeed id={id} role={state.lecture.archived_at ? undefined : "student"} rows={rows}
-              partial={partial} canEdit={false} connected={connection === "Connected"} jump={jump} listRef={transcript} />
+              partial={partial} jump={jump} listRef={transcript} />
           </section>
           <CheckpointTimeline id={id} checkpoints={state.checkpoints} onJump={jumpTo} canSave={!state.lecture.archived_at} />
         </>}
