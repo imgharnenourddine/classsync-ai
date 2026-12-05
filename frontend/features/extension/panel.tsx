@@ -7,11 +7,12 @@ import { ActionForm, fieldClass, LoadStatus } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SessionProvider, useSession } from "@/features/auth/session";
-import { BookmarkButton, ReviewMarkers, timestamp } from "@/features/lectures/student-tools";
+import { ReviewMarkers } from "@/features/lectures/student-tools";
 import { CheckpointTimeline } from "@/features/lectures/checkpoint-timeline";
 import { LectureChat } from "@/features/lectures/lecture-chat";
 import { LectureRecap } from "@/features/lectures/lecture-recap";
 import { transcriptStartAt } from "@/features/lectures/transcript";
+import { TranscriptFeed } from "@/features/lectures/transcript-feed";
 import { useLecture } from "@/features/lectures/use-lecture";
 import { useResource } from "@/hooks/use-resource";
 import type { Classroom, Lecture, Login } from "@/types/api";
@@ -58,20 +59,14 @@ function PanelLecture({ id, back }: { id: string; back: () => void }) {
       </div>}
       {view === "review" && !state.lecture.archived_at && <ReviewMarkers id={id} activity={state.activity} offset={partial?.start_ms ?? rows.at(-1)?.end_ms} checkpoints={state.checkpoints} onJump={jumpTo} />}
       {view === "transcript" && <>
-          {!state.lecture.archived_at && <BookmarkButton id={id} offset={partial?.start_ms ?? rows.at(-1)?.end_ms} />}
           <section className="rounded-lg border bg-card p-3">
             <div className="mb-2 flex flex-wrap justify-between gap-2">
               <h2 className="font-semibold">Transcript</h2>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} /> Auto-scroll</label>
             </div>
             {rows.length === 0 && !partial && <p className="text-sm text-muted-foreground">No transcript segments yet.</p>}
-            <ol ref={transcript} className="max-h-[55vh] divide-y overflow-auto">
-              {rows.map((row) => <li className={`grid grid-cols-[3rem_minmax(0,1fr)] gap-2 py-2 ${jump === row.start_ms ? "bg-accent" : ""}`} key={row.seq} data-offset={row.start_ms}>
-                <span className="font-mono text-xs text-muted-foreground">{timestamp(row.start_ms)}</span>
-                <p className="whitespace-pre-wrap break-words text-sm">{row.text}</p>
-              </li>)}
-              {partial && <li className="break-words py-2 text-sm italic text-muted-foreground">{partial.text}</li>}
-            </ol>
+            <TranscriptFeed id={id} role={state.lecture.archived_at ? undefined : "student"} rows={rows}
+              partial={partial} canEdit={false} connected={connection === "Connected"} jump={jump} listRef={transcript} />
           </section>
           <CheckpointTimeline id={id} checkpoints={state.checkpoints} onJump={jumpTo} canSave={!state.lecture.archived_at} />
         </>}

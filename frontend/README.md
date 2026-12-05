@@ -22,7 +22,7 @@ See the [Dev 4 implementation plan](../docs/handoff/dev4/IMPLEMENTATION_PLAN.md)
 
 Open a lecture from the class detail page. The teacher confirms consent and grants microphone access on HTTPS or localhost. An enrolled student can open the same lecture from a different browser context. The session feed shows the connection state, partial and final transcript, and checkpoints. On reconnect, the app refreshes stored transcript rows and checkpoints while buffering incoming events.
 
-The WebSocket base defaults to `/ws` on the API origin. Override it with `NEXT_PUBLIC_WS_URL` if needed. The microphone pipeline requests mono input and converts it to 24 kHz PCM16 little-endian in an AudioWorklet. The teacher can resume capture if the producer disconnects. Use **End lecture** to flush the final audio frame before closing the lecture.
+The WebSocket base defaults to `/ws` on the API origin. Override it with `NEXT_PUBLIC_WS_URL` if needed. The microphone pipeline requests mono input and converts it to 24 kHz PCM16 little-endian in an AudioWorklet. The teacher can resume capture if the producer disconnects. Use **End lecture** to flush the final audio frame before closing the lecture. The live feed groups adjacent three-second transcription windows into readable passages while retaining their original timestamps. Students can mark each passage or an in-progress partial as a private review point in the web app and Chrome side panel.
 
 Live transcription requires the backend's configured transcription provider. For acceptance, test the teacher's physical microphone while Meet is open, two enrolled student viewers, an unauthorized account, reconnect after a dropped connection, and the transcript and checkpoint views at 360 px.
 
