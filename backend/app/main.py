@@ -24,11 +24,14 @@ from app.enrollments.router import router as enrollments_router
 from app.escalation.router import router as escalation_router
 from app.learning_memory.router import router as memory_router
 from app.rag.models import DIMENSION
+from app.recap.router import router as recap_router
 from app.reports.router import router as reports_router
 from app.resources.router import router as resources_router
 from app.resources.storage import PrivateStorage
 from app.sessions.router import router as sessions_router
 from app.users.router import router as users_router
+from app.websocket.workspace import WorkspaceChanges
+from app.websocket.workspace import router as workspace_router
 
 
 def configured_provider(settings: Settings) -> Provider:
@@ -71,6 +74,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.workspace_changes.loop = asyncio.get_running_loop()
         stop = asyncio.Event()
         worker = asyncio.create_task(run_jobs(app, stop)) if start_workers else None
         try:
@@ -92,6 +96,7 @@ def create_app(
     )
     app.state.settings = settings
     app.state.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    app.state.workspace_changes = WorkspaceChanges(app.state.session_factory)
     app.state.resource_storage = storage
     app.state.auth_throttle = MinuteThrottle(30)
     app.state.ask_throttle = MinuteThrottle(12)
@@ -124,8 +129,10 @@ def create_app(
         escalation_router,
         memory_router,
         reports_router,
+        recap_router,
     ):
         api.include_router(router)
     app.include_router(api)
     register_ai(app, business=business_adapter, provider=provider)
+    app.include_router(workspace_router)
     return app

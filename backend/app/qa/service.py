@@ -1,4 +1,5 @@
 import hashlib
+import json
 from typing import Literal
 from uuid import UUID
 
@@ -73,14 +74,19 @@ def ask(
     lecture: Lecture,
     student: User,
     request: AskRequest,
+    *,
+    transcript_chat: bool = False,
 ) -> tuple[AskResult, bool]:
+    request_key = request.client_request_id
+    if transcript_chat:
+        request_key = "transcript:" + hashlib.sha256(request_key.encode()).hexdigest()
     # Serialize the same user/request across workers before calling the provider.
-    key = hashlib.sha256(f"{student.id}:{request.client_request_id}".encode()).digest()[:8]
+    key = hashlib.sha256(f"{student.id}:{request_key}".encode()).digest()[:8]
     db.execute(select(func.pg_advisory_xact_lock(int.from_bytes(key, "big", signed=True))))
     existing = db.scalar(
         select(Question).where(
             Question.student_id == student.id,
-            Question.client_request_id == request.client_request_id,
+            Question.client_request_id == request_key,
         )
     )
     if existing:
@@ -102,17 +108,38 @@ def ask(
         if checkpoint is None:
             raise APIError(404, "not_found", "Checkpoint does not exist in this session.")
 
-    retrieved: dict[str, Source] = {
-        str(ref.source_id): ref
-        for ref in retrieval.search_context(
+    question_prompt = request.question
+    seed = request.question
+    if transcript_chat:
+        prior = db.scalars(
+            select(Question.text)
+            .where(Question.session_id == lecture.id, Question.student_id == student.id)
+            .order_by(Question.created_at.desc(), Question.id.desc())
+            .limit(3)
+        ).all()
+        recent = [text[:250] for text in reversed(prior)]
+        if recent:
+            seed = f"{request.question[:1450]} {recent[-1]}"
+        question_prompt = json.dumps(
+            {"current_question": request.question, "recent_questions": recent}, ensure_ascii=False
+        )
+
+    def search(query: str, source_type: str | None = None) -> list[Source]:
+        return retrieval.search_context(
             db,
             lecture.class_id,
             lecture.id,
-            request.question,
+            query,
+            source_type="transcript" if transcript_chat else source_type,
+            only_session=transcript_chat,
         )
-    }
+
+    initial = search(seed)
+    retrieved: dict[str, Source] = {}
+    first_search = True
 
     def lookup(name: str, value: str) -> list[dict]:
+        nonlocal first_search
         if name == "get_checkpoint":
             return (
                 [{"concept": checkpoint.concept, "summary": checkpoint.summary}]
@@ -121,24 +148,21 @@ def ask(
             )
         if name == "get_source":
             references = [retrieved[value]] if value in retrieved else []
-        elif name in {"search_context", "search_resources"}:
+        elif name == "search_context":
             references = (
-                list(retrieved.values())[:6]
-                if name == "search_context" and value == request.question
-                else retrieval.search_context(
-                    db,
-                    lecture.class_id,
-                    lecture.id,
-                    value,
-                    source_type="resource" if name == "search_resources" else None,
-                )
+                initial
+                if (transcript_chat and first_search) or value == request.question
+                else search(value)
             )
-            retrieved.update((str(ref.source_id), ref) for ref in references)
+            first_search = False
+        elif name == "search_resources" and not transcript_chat:
+            references = search(value, "resource")
         else:
             references = []
+        retrieved.update((str(ref.source_id), ref) for ref in references)
         return [ref.model_dump(mode="json") | {"excerpt": ref.excerpt[:1200]} for ref in references]
 
-    decision = retrieval.provider.ask(request.question, lookup) if retrieved else None
+    decision = retrieval.provider.ask(question_prompt, lookup) if initial else None
     cited = list(dict.fromkeys(decision.source_ids)) if decision else []
     supported = bool(cited and decision.answer.strip() and all(item in retrieved for item in cited))
     text = (
@@ -159,7 +183,7 @@ def ask(
         text=request.question,
         concept=concept,
         status=status,
-        client_request_id=request.client_request_id,
+        client_request_id=request_key,
         checkpoint_id=request.checkpoint_id,
     )
     db.add(question)

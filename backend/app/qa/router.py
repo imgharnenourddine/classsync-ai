@@ -24,11 +24,25 @@ router = APIRouter(tags=["questions"])
 def ask_question(
     id: UUID, request: AskRequest, db: DbSession, user: CurrentUser, ai: AI, transport: Request
 ):
+    return submit_question(id, request, db, user, ai, transport)
+
+
+@router.post(
+    "/sessions/{id}/chat", response_model=AskResult, responses={429: {"model": ErrorResponse}}
+)
+def chat_with_transcript(
+    id: UUID, request: AskRequest, db: DbSession, user: CurrentUser, ai: AI, transport: Request
+):
+    return submit_question(id, request, db, user, ai, transport, transcript_chat=True)
+
+
+def submit_question(id, request, db, user, ai, transport, *, transcript_chat=False):
     if user.role != UserRole.STUDENT:
         raise APIError(403, "forbidden", "Only students can ask a private question.")
     lecture = ai.business.lecture(db, id, user)
     transport.app.state.ask_throttle.check(str(user.id))
-    result, is_new = ask(db, ai.retrieval, lecture, user, request)
+    result, is_new = ask(db, ai.retrieval, lecture, user, request, transcript_chat=transcript_chat)
+    ai.business.lecture(db, id, user)
     db.commit()
     if is_new:
         run(

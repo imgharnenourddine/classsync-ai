@@ -29,8 +29,10 @@ Notation C/R/U/D = POST collection, GET collection+/{id}, PATCH /{id}, DELETE /{
 | GET/PATCH/DELETE /breakpoints/{id} | 2 | propriétaire ; patch note/status, pas owner |
 | POST /breakpoints/{id}/resolve | 2 | -> resolved ; propriétaire |
 | POST /sessions/{id}/ask | 1 | question,client_request_id,checkpoint_id? -> question+answer |
+| POST /sessions/{id}/chat | 1 | étudiant ; même contrat que ask, recherche limitée à la transcription de cette session ; contexte privé de suivi |
 | GET /sessions/{id}/questions | 1 | historique privé étudiant |
 | GET/DELETE /questions/{id} | 1 | propriétaire ; suppression contrôlée des signaux liés |
+| POST /sessions/{id}/recap | 1 | membre ; session terminée ; résumé à la demande et citations de transcription valides, ou `insufficient_sources` |
 | GET /sources/{id} | 1 | citation et passage autorisé (rewind) |
 | POST /questions/{id}/escalate | 2 | consent:true -> escalation ; étudiant propriétaire |
 | GET /sessions/{id}/escalations | 2 | professeur propriétaire ; étudiant seulement les siennes |
@@ -81,3 +83,16 @@ POST /sessions/{id}/pdr : {"concept":"VLAN","level":"beginner","time_budget_seco
 Analytics : {session_id,groups:[{concept_key,label,distinct_students,signal_count,examples:[...],recommendation}],threshold,min_group_size}. Exemples anonymisés/paraphrasés.
 ## CRUD
 Les ressources utilisateur/classe/support/inscription/session/checkpoint/breakpoint ont CRUD selon droits. Les transcriptions sont créées par ingestion, les questions par ask, la mémoire par preuves, les rapports par generate. Les tours PDR et réponses validées ne sont pas réécrits arbitrairement : actions métier et suppression contrôlée. Les vecteurs sont internes, jamais CRUD public.
+
+Le résumé de révision est disponible à la demande pour une session terminée.
+Il utilise un échantillon chronologique de passages indexés et renvoie
+`{status,summary,citations}`. Le statut `insufficient_sources` indique
+que les passages ou les citations disponibles ne permettent pas de publier un
+résumé. La limite par utilisateur est partagée avec les questions.
+
+Le chat de transcription réutilise l’historique privé des questions de
+l’étudiant dans la même session pour interpréter les relances. Seuls les
+passages de transcription de cette session sont admissibles comme sources.
+Les questions précédentes aident à comprendre les références et ne sont
+jamais considérées comme des preuves. La limite et l’historique sont communs
+avec les questions standard, avec une clé de nouvelle tentative par opération.

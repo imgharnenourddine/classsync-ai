@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "ClassSync AI",
+  "version": "0.1.0",
+  "description": "Follow a ClassSync lecture beside Google Meet.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel"],
+  "host_permissions": ["http://localhost:8000/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Open ClassSync AI" },
+  "side_panel": { "default_path": "panel.html" },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src http://localhost:8000 ws://localhost:8000"
+  }
+}
