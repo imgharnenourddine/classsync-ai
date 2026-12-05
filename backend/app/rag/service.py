@@ -227,6 +227,7 @@ class Retrieval:
         limit: int = 6,
         *,
         source_type: str | None = None,
+        only_session: bool = False,
     ) -> list[Source]:
         """Trusted internal caller supplies an already authorized class/session."""
         limit = min(20, max(1, limit))
@@ -236,6 +237,8 @@ class Retrieval:
         base = select(SourceChunk).where(SourceChunk.class_id == class_id)
         if source_type:
             base = base.where(SourceChunk.source_type == source_type)
+        if only_session:
+            base = base.where(SourceChunk.session_id == session_id)
         if db.scalar(base.with_only_columns(SourceChunk.id).limit(1)) is None:
             return []
         (vector,) = checked_embeddings(self.provider, [query])

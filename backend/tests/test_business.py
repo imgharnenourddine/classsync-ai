@@ -268,12 +268,13 @@ def test_networking_demo_q_and_a_escalation_learning_and_reports(demo):
             json={
                 "timestamp_ms": 0,
                 "reason": "not_understood",
+                "checkpoint_id": checkpoints["items"][0]["id"],
                 "note": SEED["private_note"],
             },
         ),
         201,
     )
-    assert marker["checkpoint_id"]
+    assert marker["checkpoint_id"] == checkpoints["items"][0]["id"]
     assert call("GET", f"/breakpoints/{marker['id']}", s2).status_code == 404
     assert call("GET", marker_path, teacher).json()["total"] == 0
     assert call("GET", f"/breakpoints/{marker['id']}", teacher).status_code == 404
@@ -655,3 +656,168 @@ def test_checkpoint_classification_cannot_write_after_stop(demo):
     with pytest.raises(APIError, match="Audio capture requires"):
         update_checkpoints(SimpleNamespace(app=client.app), ai, lecture, teacher[1], 2)
     assert check(call("GET", f"/sessions/{session_id}/checkpoints", student))["total"] == 0
+
+
+def test_workspace_updates_follow_membership_and_keep_breakpoints_private(demo):
+    client, call, classroom, _, (teacher, _, student, peer, outsider) = demo
+    with client.websocket_connect("/ws/workspace") as member_feed:
+        member_feed.send_json({"type": "auth", "token": student[1]})
+        assert member_feed.receive_json() == {"type": "workspace.ready"}
+
+        lecture = draft(call, classroom["id"])
+        assert member_feed.receive_json() == {"type": "workspace.changed", "scopes": ["lectures"]}
+
+        with client.websocket_connect("/ws/workspace") as peer_feed:
+            peer_feed.send_json({"type": "auth", "token": peer[1]})
+            assert peer_feed.receive_json() == {"type": "workspace.ready"}
+            with client.websocket_connect("/ws/workspace") as outsider_feed:
+                outsider_feed.send_json({"type": "auth", "token": outsider[1]})
+                assert outsider_feed.receive_json() == {"type": "workspace.ready"}
+
+                start(call, lecture["id"])
+                assert member_feed.receive_json()["scopes"] == ["lectures"]
+                assert peer_feed.receive_json()["scopes"] == ["lectures"]
+                check(
+                    call(
+                        "POST",
+                        f"/sessions/{lecture['id']}/breakpoints",
+                        student,
+                        json={"timestamp_ms": 0, "reason": "not_understood"},
+                    ),
+                    201,
+                )
+                assert member_feed.receive_json()["scopes"] == ["breakpoints"]
+                for feed in (peer_feed, outsider_feed):
+                    feed.send_json({"type": "ping"})
+                    assert feed.receive_json() == {"type": "pong"}
+
+                check(
+                    call(
+                        "POST",
+                        f"/classes/{classroom['id']}/resources",
+                        teacher,
+                        files={"file": ("synthetic.pdf", pdf_document(), "application/pdf")},
+                        data={"title": "Synthetic handout"},
+                    ),
+                    201,
+                )
+                assert member_feed.receive_json()["scopes"] == ["materials"]
+                assert peer_feed.receive_json()["scopes"] == ["materials"]
+                outsider_feed.send_json({"type": "ping"})
+                assert outsider_feed.receive_json() == {"type": "pong"}
+
+
+def test_completed_lecture_recap_is_grounded_and_class_scoped(demo, monkeypatch):
+    from app.agents.provider import AskDecision
+
+    client, call, classroom, _, (teacher, _, student, _, outsider) = demo
+    lecture_id = draft(call, classroom["id"])["id"]
+    path = f"/sessions/{lecture_id}"
+    assert call("POST", f"{path}/recap", student).status_code == 409
+    assert call("POST", f"{path}/recap", outsider).status_code == 403
+
+    start(call, lecture_id)
+    with client.websocket_connect(f"/ws{path}/audio") as audio:
+        auth(audio, teacher[1])
+        assert start_audio(audio) == {"type": "audio.started", "offset_ms": 0}
+        for _ in range(5):
+            audio.send_bytes(bytes(28800))
+        audio.send_json({"type": "audio.stop"})
+        assert audio.receive()["code"] == 1000
+    check(call("POST", f"{path}/stop"))
+
+    def grounded(question, lookup):
+        passages = lookup("search_context", question)
+        assert len(passages) == 1
+        assert passages[0]["session_id"] == lecture_id
+        assert lookup("search_resources", question) == []
+        return AskDecision(
+            answer="A synthetic study recap.", source_ids=[passages[0]["source_id"]], concept="VLAN"
+        )
+
+    provider = client.app.state.ai.provider
+    monkeypatch.setattr(provider, "ask", grounded)
+    recap = check(call("POST", f"{path}/recap", student))
+    assert recap["status"] == "ready"
+    citation = recap["citations"][0]
+    assert citation["start_ms"] == 0
+    assert citation["end_ms"] == 3000
+    assert (
+        check(call("GET", f"/sources/{citation['source_id']}", student))["session_id"] == lecture_id
+    )
+    assert call("POST", f"{path}/recap", outsider).status_code == 403
+
+    monkeypatch.setattr(
+        provider,
+        "ask",
+        lambda *_: AskDecision(
+            answer="Unsupported claim", source_ids=[str(uuid4())], concept="VLAN"
+        ),
+    )
+    assert check(call("POST", f"{path}/recap", student)) == {
+        "status": "insufficient_sources",
+        "summary": "",
+        "citations": [],
+    }
+
+    empty_id = draft(call, classroom["id"])["id"]
+    start(call, empty_id)
+    check(call("POST", f"/sessions/{empty_id}/stop"))
+    assert (
+        check(call("POST", f"/sessions/{empty_id}/recap", student))["status"]
+        == "insufficient_sources"
+    )
+
+
+def test_transcript_chat_preserves_private_followups_and_live_lecture_scope(demo, monkeypatch):
+    from app.agents.provider import AskDecision
+
+    client, call, classroom, _, (teacher, _, student, peer, outsider) = demo
+    first = draft(call, classroom["id"])["id"]
+    second = draft(call, classroom["id"], "Second lecture")["id"]
+    for lecture_id in (first, second):
+        start(call, lecture_id)
+        with client.websocket_connect(f"/ws/sessions/{lecture_id}/audio") as audio:
+            auth(audio, teacher[1])
+            start_audio(audio)
+            for _ in range(5):
+                audio.send_bytes(bytes(28800))
+            audio.send_json({"type": "audio.stop"})
+            assert audio.receive()["code"] == 1000
+        if lecture_id == first:
+            check(call("POST", f"/sessions/{lecture_id}/stop"))
+
+    received = []
+
+    def answer(prompt, lookup):
+        message = json.loads(prompt)
+        received.append(message)
+        evidence = lookup("search_context", message["current_question"])
+        assert evidence and all(row["session_id"] == second for row in evidence)
+        assert lookup("search_resources", "slides") == []
+        return AskDecision(
+            answer="VLAN uses separate broadcast domains.",
+            source_ids=[evidence[0]["source_id"]],
+            concept="VLAN",
+        )
+
+    monkeypatch.setattr(client.app.state.ai.provider, "ask", answer)
+    path = f"/sessions/{second}/chat"
+
+    def chat(actor, text, key):
+        return call("POST", path, actor, json={"question": text, "client_request_id": key})
+
+    assert chat(outsider, "What is VLAN?", "outsider-question").status_code == 403
+    check(chat(student, "What is VLAN?", "initial-chat"))
+    check(chat(peer, "Peer-only question", "peer-chat"))
+    followup = check(chat(student, "Why is that important?", "followup-chat"))
+    assert check(chat(student, "Why is that important?", "followup-chat")) == followup
+    assert len(received) == 3
+    assert received[-1] == {
+        "current_question": "Why is that important?",
+        "recent_questions": ["What is VLAN?"],
+    }
+    assert followup["status"] == "answered"
+    source_id = followup["answer"]["citations"][0]["source_id"]
+    assert check(call("GET", f"/sources/{source_id}", student))["session_id"] == second
+    assert call("GET", f"/questions/{followup['question_id']}", peer).status_code == 404

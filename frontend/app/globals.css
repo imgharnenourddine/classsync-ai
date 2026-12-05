@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --background: #f4f7fa;
+  --card: #ffffff;
+  --foreground: #15263b;
+  --muted-foreground: #52647a;
+  --primary: #254db7;
+  --primary-foreground: #ffffff;
+  --accent: #eaf0fe;
+  --border: #d5dfed;
+  --ring: #345cc7;
+  --destructive: #a12c34;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  body { font-family: "Geist Variable", Geist, system-ui, sans-serif; background: var(--background); color: var(--foreground); }
+  h1, h2 { letter-spacing: -0.035em; text-wrap: balance; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  input, textarea, select { accent-color: var(--primary); }
+  a:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+}
+
+.lecture-cover {
+  background-color: var(--accent);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--primary) 18%, transparent) 1px, transparent 1px);
+  background-size: 17px 17px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog-scrim[data-state="open"] { animation: fade-in 150ms ease-out; }
+  .dialog-panel[data-state="open"] { animation: dialog-in 180ms ease-out; }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-in { from { opacity: 0; scale: 0.98; } to { opacity: 1; scale: 1; } }

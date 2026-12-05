@@ -32,3 +32,31 @@ et la version suivante. Les messages de contrôle `ping` et `pong` restent hors 
 
 Pour une même clôture de session, la file métier publie `session.ended` avant
 `report.ready`, même si leurs horodatages sont identiques.
+
+Le client web envoie un `ping` après le message d'authentification et attend un
+`pong` ou un `ping` serveur avant de synchroniser son état. Il met en mémoire
+tampon les événements reçus pendant la lecture REST. À la reconnexion, la
+lecture paginée avec `after_seq=-1` réconcilie aussi les corrections et
+suppressions de segments plus anciens. Les événements en attente sont ensuite
+appliqués en tenant compte de la séquence et de la version des segments.
+
+## Workspace
+
+`WS /ws/workspace` est commun au web et à l’extension. Le premier message
+est `auth`, comme pour le canal de session. Le serveur répond
+`{"type":"workspace.ready"}` après autorisation. Le client envoie un
+`ping` périodique et renouvelle ses lectures REST après chaque reconnexion.
+
+Après une transaction, le serveur compare les versions des données visibles
+par l’utilisateur et envoie `{"type":"workspace.changed","scopes":["lectures"]}`
+si nécessaire. Le message contient uniquement des noms de périmètre. Les données
+sont relues via les routes REST autorisées. Selon les droits, les périmètres
+couvrent le profil, l’appartenance, les classes, les cours, les supports
+(y compris l’indexation), les inscriptions, les questions, les breakpoints,
+la mémoire, les escalades, les rapports et les difficultés agrégées. Les signaux
+individuels sous le seuil d’agrégation ne déclenchent pas de mise à jour enseignant.
+
+Le réveil après transaction utilise le même processus FastAPI. Le contrôle
+périodique de cinq secondes vérifie aussi le jeton et réconcilie les mises à
+jour manquées. Le flux de transcription reste sur le canal de session.
+À faire relire par Dev 1 (temps réel) et Dev 2 (autorisations et données).
