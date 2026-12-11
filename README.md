@@ -1,6 +1,6 @@
 # ClassSync AI
 
-Copilote pédagogique en temps réel pour Google Meet — Codex AI Hackathon, ENSA Berrechid.
+Copilote pédagogique en temps réel pour Google Meet — Codex AI Hackathon, ENSA Berrechid
 
 **Statut : backend Dev 1 et Dev 2 intégré. Le moteur PDR, le web et l’extension restent à développer.**
 
