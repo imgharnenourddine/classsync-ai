@@ -8,7 +8,7 @@ Copilote pédagogique en temps réel pour Google Meet — Codex AI Hackathon, EN
 Le professeurs enseigne normalement dans Meet ; les étudiants ouvrent la plateforme web responsive ou le panneau latéral Chrome. Une capture autorisée par session produit une transcription horodatée commune. Le RAG combine cette transcription avec les supports du professeur et les réponses validées. Chaque étudiant peut poser des questions sourcées, retrouver un passage, marquer un blocage et apprendre par découverte (PDR). Le professeur reçoit des signaux agrégés et traite les questions non résolues
 
 ## Parcours
-Avant : professeur crée la classe, importe les supports, partage un code ; étudiant rejoint et consulte les ressources. Pendant : démarrage de session, capture du microo du professeur, diffusion live, indexation progressive, checkpoints automatiques par concept, breakpoints privés, Q&A, rewind, PDR facultatif et escaladee avec accord. Après : arrêtt de la capture, historiquee, révision des breakpoints, sessions PDR, mémoire et rapport collectif.
+Avant : professeur crée la classe, importe les supports, partage un code ; étudiant rejoint et consulte les ressources. Pendant : démarrage de session, capture du microo du professeur, diffusion live, indexation progressive, checkpoints automatiques par concept, breakpoints privés, Q&A, rewind, PDR facultatif et escaladee avecc accord. Après : arrêtt de la capture, historiquee, révision des breakpoints, sessions PDR, mémoire et rapport collectif.
 
 ## Fonctions et responsabilités
 | ID | Fonction | Owner |
